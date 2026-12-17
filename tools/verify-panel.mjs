@@ -2172,6 +2172,20 @@ async function main() {
   check('and turning it back on brings them back',
     (await money()).costs.filter(Boolean).length, withCosts.costs.filter(Boolean).length);
 
+  // Whether finished work is on the Home Assistant calendar as well.
+  await page.click(el('.tab[data-value="settings"]'));
+  await page.waitForTimeout(140);
+  check('completed work is on the calendar to begin with',
+    await page.$eval(el('select[data-act="set-calendar-completed"]'), (n) => n.value), '1');
+  await page.selectOption(el('select[data-act="set-calendar-completed"]'), '0');
+  await page.waitForTimeout(220);
+  check('and turning it off is saved',
+    await page.evaluate(() => window.__snapshot().settings.calendarCompleted), false);
+  await page.selectOption(el('select[data-act="set-calendar-completed"]'), '1');
+  await page.waitForTimeout(220);
+  await page.click(el('.tab[data-value="history"]'));
+  await page.waitForTimeout(200);
+
   // Narrowing the window drops the older entries and says so in the count.
   const allCount = await page.$$eval(el('.timeline .tl'), (n) => n.length);
   await page.click(el('.seg button[data-value="3m"]'));
@@ -5627,6 +5641,55 @@ async function main() {
   }
 
   await ctx.close();
+  /* ------------------------------------------- links from Home Assistant -- */
+  // Visit on a device page goes to /elmer?record=<id>.
+  {
+    const lctx = await browser.newContext({ viewport: DESKTOP });
+    const lp = await lctx.newPage();
+    lp.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    const at = () => lp.evaluate(() => ({
+      tab: window.__panel.tab, detail: window.__panel.detail, search: window.location.search,
+    }));
+    const go = async (q) => {
+      await lp.goto(`${base}${q}`);
+      await lp.waitForFunction('window.__ready === true');
+      await lp.waitForSelector('.tabs .tab');
+      await lp.waitForTimeout(150);
+    };
+
+    await go('?record=eq1&narrow=0');
+    check('a link to equipment opens it, and leaves the address clean', await at(),
+      { tab: 'equipment', detail: { kind: 'equipment', id: 'eq1' }, search: '?narrow=0' });
+    ok('with its page on screen',
+      (await lp.textContent('.main')).includes('Furnace / Air Conditioner'));
+    await lp.click('.tab[data-value="routines"]');
+    await lp.reload();
+    await lp.waitForSelector('.tabs .tab');
+    await lp.waitForTimeout(150);
+    check('so a reload does not go back to it', (await at()).detail, null);
+
+    // Following another link with the panel already open.
+    await lp.evaluate(() => {
+      window.history.pushState(null, '', `${window.location.pathname}?record=eq4`);
+      window.dispatchEvent(new CustomEvent('location-changed'));
+    });
+    await lp.waitForTimeout(150);
+    check('a link followed while the panel is open works too', (await at()).detail,
+      { kind: 'equipment', id: 'eq4' });
+
+    await go('?record=gone');
+    check('a link to something deleted stays on Routines', await at(),
+      { tab: 'routines', detail: null, search: '' });
+    ok('and says so', (await lp.textContent('.toast')).includes('no longer in Elmer'));
+
+    await go('?animals=1');
+    const pet = await lp.evaluate(() => window.__snapshot().equipment.find((e) => e.type === 'animal').id);
+    await go(`?animals=1&record=${pet}`);
+    check('an animal opens on the Animals tab', await at(),
+      { tab: 'animals', detail: { kind: 'animal', id: pet }, search: '?animals=1' });
+    await lctx.close();
+  }
+
   await browser.close();
   server.close();
 

@@ -1365,6 +1365,71 @@ async def main() -> int:
           att.folder(types.SimpleNamespace(config=types.SimpleNamespace(path=lambda *p: "/config/" + "/".join(p)))),
           "/config/elmer/attachments")
 
+    # --- when something was last looked after -------------------------------
+    # The device page's Last serviced: routines and log entries alike, and a
+    # last-done date that was typed in and so has no history behind it.
+    s = new_store()
+    await s.async_apply([
+        ("equipment.put", {"id": "eqA", "name": "Furnace"}),
+        ("equipment.put", {"id": "eqB", "name": "Mower"}),
+        ("routine.put", {"id": "rA", "name": "Filter", "equipmentId": "eqA", "schedule": "interval",
+                         "intervalCount": 3, "intervalUnit": "months", "lastDone": "2026-01-05"}),
+    ])
+    check("a last-done date alone counts as a service", s.last_service("eqA"),
+          {"doneOn": "2026-01-05", "what": "Filter", "by": None})
+    check("and nothing done is nothing", s.last_service("eqB"), None)
+    await s.async_apply([("log.put", {"id": "e1", "kind": "entry", "equipmentId": "eqA", "taskName": "No heat",
+                                      "by": "Midwest Heating", "doneOn": "2026-02-01"})])
+    check("a Service Log entry is a service too", s.last_service("eqA"),
+          {"doneOn": "2026-02-01", "what": "No heat", "by": "Midwest Heating"})
+    done = await s.async_complete("rA", done_on="2026-02-01")
+    check("of two on one day, the one recorded last", s.last_service("eqA")["what"], "Filter")
+    await s.async_undo(done["id"])
+    check("and undo takes it back", s.last_service("eqA")["what"], "No heat")
+
+    # --- which days a routine is on the calendar ---------------------------
+    clock = schedule._clock
+    from datetime import date as _date
+    schedule.use_clock(lambda: _date(2026, 12, 16))
+    try:
+        def days(until="2028-01-01", **task):
+            task = {"addedOn": "2025-01-01", **task}
+            return schedule.due_days(task, schedule.task_state(task, 14), until)
+
+        every = {"schedule": "interval", "intervalCount": 1, "intervalUnit": "months"}
+        check("an interval is on its next day and no further", days(**every, lastDone="2026-12-01"), ["2027-01-01"])
+        check("a late one is on today, not the day it was missed", days(**every, lastDone="2026-10-01"), ["2026-12-16"])
+        check("one due after the range is not in it", days("2026-12-31", **every, lastDone="2026-12-01"), [])
+        check("months come round as often as they come round",
+              days(schedule="months", months=[4, 10], lastDone="2026-10-03"), ["2027-04-01", "2027-10-01"])
+        check("and late ones carry on from today",
+              days("2027-12-31", schedule="months", months=[11], lastDone="2025-11-20"), ["2026-12-16", "2027-11-01"])
+        check("clock changes too", days("2027-12-31", schedule="clocks", clocks=["spring", "fall"], lastDone="2026-11-02"),
+              ["2027-03-14", "2027-11-07"])
+        check("a yearly date every year", days("2028-12-31", schedule="date", onDate="2020-01-05", lastDone="2026-01-05"),
+              ["2027-01-05", "2028-01-05"])
+        once = {"schedule": "date", "onDate": "2026-12-20", "onDateYearly": False}
+        check("a one-time date once", days(**once), ["2026-12-20"])
+        check("and not at all once done", days(**once, lastDone="2026-12-15"), [])
+        check("a paused routine is on no day", days(**every, lastDone="2026-10-01", paused=True), [])
+        check("a snoozed one is on the day it wakes", days(**every, lastDone="2026-10-01", snoozedUntil="2026-12-19"), ["2026-12-19"])
+        check("a routine with nothing filled in is on no day", days(schedule="months", months=[]), [])
+        check("today is whatever the clock handed over says", schedule.today(), "2026-12-16")
+    finally:
+        schedule.use_clock(clock)
+
+    # --- a new day is told to everyone, and saves nothing -------------------
+    s = new_store()
+    told = []
+    s.add_listener(lambda: told.append(1))
+    before = len(saved)
+    s.async_new_day()
+    check("midnight repaints everything and writes nothing", (told, len(saved) - before), ([1], 0))
+
+    check("completed work is on the calendar unless somebody says otherwise",
+          [store_mod.normalize(r)["settings"]["calendarCompleted"] for r in
+           (None, {"settings": {}}, {"settings": {"calendarCompleted": False}})], [True, True, False])
+
     # --- everything we store survives JSON --------------------------------
     check("every save round-tripped through JSON", len(saved) > 0, True)
 

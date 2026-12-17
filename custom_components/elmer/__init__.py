@@ -11,8 +11,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
@@ -26,12 +28,13 @@ from .const import (
 from . import schedule
 from .services import async_setup_services, async_unload_services
 from .attachments import async_setup_attachments
+from .entity import async_register_hub
 from .store import ElmerStore
 from .websocket import async_register_websocket_api
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.CALENDAR, Platform.SENSOR]
 
 # Elmer is set up from the interface; there is nothing to put in YAML. This is
 # the declaration that says so, and it makes Home Assistant warn rather than
@@ -60,8 +63,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    # Before anything asks what day it is, which loading does.
+    schedule.use_clock(lambda: dt_util.now().date())
+
     store = ElmerStore(hass)
     await store.async_load()
+    store.hub_device_id = async_register_hub(hass, entry)
 
     domain_data = hass.data.setdefault(DOMAIN, {})
     domain_data[entry.entry_id] = store
@@ -79,6 +86,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(_async_watch_overdue(hass, store))
     entry.async_on_unload(async_setup_attachments(hass, store))
+
+    @callback
+    def new_day(_now) -> None:
+        store.async_new_day()
+
+    # "Days until due" changes at midnight whether or not anybody touches
+    # Elmer, and the sensors, the calendar, the overdue notification and an
+    # open panel all wait to be told.
+    entry.async_on_unload(
+        async_track_time_change(hass, new_day, hour=0, minute=0, second=0)
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_setup_services(hass)

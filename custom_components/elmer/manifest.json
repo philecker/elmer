@@ -1,9 +1,9 @@
 {
   "domain": "elmer",
   "name": "Elmer",
-  "version": "1.13.0",
-  "documentation": "https://github.com/philecker/elmer-ha",
-  "issue_tracker": "https://github.com/philecker/elmer-ha/issues",
+  "version": "1.14.0",
+  "documentation": "https://github.com/philecker/elmer",
+  "issue_tracker": "https://github.com/philecker/elmer/issues",
   "codeowners": ["@philecker"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],

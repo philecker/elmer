@@ -21,7 +21,7 @@ const args = process.argv.slice(2);
 const EMPTY = args.includes('--empty');
 // --animals opens with the sample dog, cat, horse and hens, on their tab.
 const ANIMALS = !EMPTY && args.includes('--animals');
-const OUT = args.find((a) => !a.startsWith('--')) || path.join(ROOT, 'elmer-ha-preview.html');
+const OUT = args.find((a) => !a.startsWith('--')) || path.join(ROOT, 'elmer-preview.html');
 
 const result = await build({
   entryPoints: [path.join(ROOT, 'tools/harness/fake-hass.js')],

@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/readme_logo.png" alt="Elmer" height="48">
+<img src="https://raw.githubusercontent.com/philecker/elmer/main/images/readme_logo.png" alt="Elmer" height="48">
 
 **[Install it](#installing)** — through the Marketplace on Home Assistant
 2026.11 and newer, or HACS on anything older.
@@ -12,9 +12,9 @@ nothing to keep in sync. Your data lives in Home Assistant's own storage, so it
 is covered by the backups you already take.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/routines.png" alt="The Routines screen on a phone" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/equipment.png" alt="A piece of equipment and its routines" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/parts.png" alt="Supplies on hand, with stock levels" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/routines.png" alt="The Routines screen on a phone" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/equipment.png" alt="A piece of equipment and its routines" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/parts.png" alt="Supplies on hand, with stock levels" width="250">
 </p>
 
 ---
@@ -32,15 +32,15 @@ what it will do before you press it. Screens with nothing to add leave it out,
 and because it is last in the row nothing else moves.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/routines-dark.png" alt="The Routines screen on a dark theme" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/log-service-dark.png" alt="Logging a service, with the supplies it uses" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/settings-dark.png" alt="Settings, including backups" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/routines-dark.png" alt="The Routines screen on a dark theme" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/log-service-dark.png" alt="Logging a service, with the supplies it uses" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/settings-dark.png" alt="Settings, including backups" width="250">
 </p>
 
 On a wider screen the same layout stretches; nothing is rearranged.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/desktop.png" alt="Elmer on a desktop browser" width="820">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/desktop.png" alt="Elmer on a desktop browser" width="820">
 </p>
 
 **Either list, as a list or as cards.** Routines, Equipment and Supplies each
@@ -85,14 +85,14 @@ when it is further off. Pause is the other half of that: indefinite, for
 things you genuinely are not tracking at the moment.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/schedule.png" alt="A routine anchored to April and October rather than an interval" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/clocks.png" alt="A routine anchored to both clock changes" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/ondate.png" alt="A routine on a specific date, every year or once only" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/schedule.png" alt="A routine anchored to April and October rather than an interval" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/clocks.png" alt="A routine anchored to both clock changes" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/ondate.png" alt="A routine on a specific date, every year or once only" width="250">
 </p>
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/snooze.png" alt="Snoozing a routine for a few days" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/cards.png" alt="Equipment as cards rather than a list" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/snooze.png" alt="Snoozing a routine for a few days" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/cards.png" alt="Equipment as cards rather than a list" width="250">
 </p>
 
 **Animals, if you have them.** Off by default. Set **Settings ▸ Animals** to
@@ -154,8 +154,8 @@ but browsers that cannot draw it show a photo icon there instead — Open
 downloads it to view.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/attachments.png" alt="Attachments on a piece of equipment: a row for each photo and PDF, and an Add button in the heading" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/attachment.png" alt="A photo of a rating plate, opened to rename, open or delete" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/attachments.png" alt="Attachments on a piece of equipment: a row for each photo and PDF, and an Add button in the heading" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/attachment.png" alt="A photo of a rating plate, opened to rename, open or delete" width="250">
 </p>
 
 Their routines are ordinary Elmer routines: heartworm every month, the farrier
@@ -167,9 +167,9 @@ untouched either way. Importing a backup that has animals in it turns the tab
 back on.
 
 <p>
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/animals.png" alt="The Animals tab: a horse, a flock of hens, a dog and a cat" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/animal.png" alt="A dog's page, with its age and next birthday" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer-ha/main/images/animals-dark.png" alt="The Animals tab on a dark theme" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/animals.png" alt="The Animals tab: a horse, a flock of hens, a dog and a cat" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/animal.png" alt="A dog's page, with its age and next birthday" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/animals-dark.png" alt="The Animals tab on a dark theme" width="250">
 </p>
 
 **Entities, so the rest of Home Assistant can act on it.**
@@ -183,6 +183,10 @@ back on.
 | `sensor.elmer_parts_short` | Supplies a due routine needs more of than you have. |
 | `sensor.elmer_next_due` | Days until the next thing that isn't already overdue. |
 | one per routine | Days until due — **negative when overdue**, counting to the day it wakes while snoozed, `unknown` while paused or once a one-time routine is done. |
+| `button` per routine | Marks it done today, exactly as the check in the panel does. Refused if it is already marked done today. |
+| Last serviced, per device | The date anything was last done to it, log entries included. Called Last care on an animal. |
+| Next due, per device | The date its most pressing routine is due — in the past when that one is late. |
+| `calendar.elmer` | What is due and what has been done. On while anything is due or late today. |
 
 The two supply sensors kept the names they had when the tab was called Parts,
 so automations written against them go on working. The `adjust_stock` action
@@ -193,6 +197,23 @@ animal, so the furnace's routines sit together and so do the dog's; an
 animal's device lists its breed as the model. Days-until is the state rather than a date
 because it is what a condition wants to compare: `below: 0` is overdue,
 `below: 7` is next week, no template needed.
+
+Each of those device pages has a **Visit** button that opens that piece of
+equipment or that animal in Elmer. The name of the button is Home Assistant's.
+
+**A calendar.** Elmer adds one to Home Assistant's **Calendar** page, with two
+kinds of thing on it. A routine still to do is on the day it is due, and on
+today for as long as it is late. Anything done — routines, and Service Log and
+Care Log entries — is on the day it was done, with a ✓ in front. Open one for
+whose it is, the supplies it needs or used, who did it and what it cost.
+
+It is worked out from Elmer's own data whenever Home Assistant asks, so marking
+something done, snoozing it or changing its schedule moves it with nothing to
+sync. It is read-only: change things in Elmer. A routine on an interval shows
+only its next date, because the one after depends on when you get to it; months,
+clock changes and yearly dates show the ones after that too. **Settings ▸ Show
+completed on calendar** leaves only what is due, and turning off costs in
+history keeps them off the calendar as well.
 
 **Services**: `elmer.complete`, `elmer.undo`, `elmer.adjust_stock`,
 `elmer.import_json`, `elmer.export_json`.
@@ -232,8 +253,8 @@ HACS, and is where custom integrations are installed now.
 
 1. Settings ▸ **Marketplace**
 2. **Add from link**, in the top right — not the ⋮ menu
-3. Paste `https://github.com/philecker/elmer-ha` (or just
-   `philecker/elmer-ha`) and select **Add**. If you are asked what sort of
+3. Paste `https://github.com/philecker/elmer` (or just
+   `philecker/elmer`) and select **Add**. If you are asked what sort of
    content it is, choose **Integration** and add it again
 4. Open **Elmer** and install it
 5. **Restart Home Assistant** — a new integration's Python is only loaded at
@@ -250,7 +271,7 @@ device sign-in, and it does not ask for access to private repositories.
 
 Home Assistant **2026.10 and older**, where HACS is still how this is done.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=philecker&repository=elmer-ha&category=integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=philecker&repository=elmer&category=integration)
 
 That button opens this repository in your own Home Assistant. By hand instead:
 
@@ -474,7 +495,7 @@ and everything it records stays on your own Home Assistant — no account, no
 tracking, nothing sent anywhere.
 
 Bug reports and ideas are welcome, over on
-[the issue tracker](https://github.com/philecker/elmer-ha/issues).
+[the issue tracker](https://github.com/philecker/elmer/issues).
 
 If it has saved you a forgotten filter change or two, you are very welcome to
 [buy me a coffee](https://buymeacoffee.com/philecker).

@@ -278,8 +278,8 @@ def main() -> int:
         check("the README offers the My Home Assistant button", len(my) >= 1, f"{len(my)} found")
         if my and slug:
             owner, repo = slug.group(1), slug.group(2)
-            # Parsed, not matched as a substring: "repository=elmer-ha" is
-            # inside "repository=elmer-ha-OLD", so a renamed repository
+            # Parsed, not matched as a substring: "repository=elmer" is
+            # inside "repository=elmer-OLD", so a renamed repository
             # sailed through the first version of this check.
             want = {"owner": owner, "repository": repo, "category": "integration"}
             wrong = [

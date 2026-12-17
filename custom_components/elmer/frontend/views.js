@@ -1349,6 +1349,14 @@ export function settingsView(state) {
     hint: 'What each service cost, in a column down the right of the history, with a total on each month. Turning it off hides both; nothing you have typed is lost.',
   }))}
       ${raw(selectField({
+    id: 'calcompleted',
+    act: 'set-calendar-completed',
+    label: 'Show completed on calendar',
+    options: [['1', 'Yes'], ['0', 'No, only what is due']],
+    value: s.calendarCompleted === false ? '0' : '1',
+    hint: "Elmer has a calendar of its own on Home Assistant's Calendar page. Finished routines and log entries are on it with a check mark, on the day they were done, beside what is still due.",
+  }))}
+      ${raw(selectField({
     id: 'locs',
     act: 'set-locations',
     label: 'Show locations',

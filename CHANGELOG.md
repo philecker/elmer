@@ -7,6 +7,43 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.14.0
+
+### Added
+
+- **An Elmer calendar.** One calendar on Home Assistant's Calendar page, with
+  what is due and what has been done. A routine sits on the day it is due, or
+  on today for as long as it is late; finished routines and Service Log and
+  Care Log entries sit on the day they were done, with a check mark. It
+  follows Elmer by itself and is read-only. Routines on months, clock changes
+  or a yearly date show the times after next as well; an interval shows only
+  its next, since the one after depends on when you do it.
+- **Show completed on calendar**, under Settings → Appearance, for anybody who
+  only wants what is due. On by default.
+- **Mark done buttons.** One per routine, on its device page and free to go on
+  a dashboard. Pressing one is ticking the routine off in the panel: it is
+  logged as done today and its supplies come off the shelf. A second press the
+  same day is refused, so a double tap does not use two filters.
+- **Last serviced and Next due**, two date sensors for each piece of equipment
+  and animal that has a routine. Last serviced counts log entries as well as
+  routines, and is called Last care on an animal.
+- **Visit on a device page opens it in Elmer** — straight to that piece of
+  equipment or that animal.
+
+### Fixed
+
+- **Days until due did not change at midnight.** The sensors were only
+  rewritten when something in Elmer changed or Home Assistant restarted, so a
+  routine could go overdue with its sensor, the overdue count and the overdue
+  notification all still showing the day before. They now move on with the
+  date, and so does a panel that is open.
+- **The day follows Home Assistant's time zone.** Elmer used the machine's,
+  which in a container that was never given one is UTC, so "today" could end
+  in the evening.
+- **Home Assistant's `via_device` deprecation warning.** Equipment and animal
+  devices now name the Elmer device by its id, as Home Assistant will require
+  from 2027.8. Older releases, back to 2025.7, still get what they expect.
+
 ## 1.13.0
 
 ### Added

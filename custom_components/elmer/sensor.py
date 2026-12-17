@@ -1,10 +1,11 @@
-"""Entities, so the rest of Home Assistant can act on this.
+"""Sensors, so the rest of Home Assistant can act on this.
 
 The panel is the place to read and edit. Entities exist for the other half:
-automations, dashboards, and voice. Three summary sensors cover the house, and
-each routine gets one sensor whose state is the number of days until it is due —
-negative when overdue — grouped under a device per piece of equipment so the
-furnace's routines sit together.
+automations, dashboards, and voice. A handful of summary sensors cover the
+house, and each routine gets one sensor whose state is the number of days until
+it is due — negative when overdue — grouped under a device per piece of
+equipment so the furnace's routines sit together. Each of those devices also
+says when it was last serviced and when it is next due, as dates.
 
 Days-until is the state rather than the due date because it is what a condition
 wants to compare: ``below: 0`` is overdue and ``below: 7`` is next week, with no
@@ -19,15 +20,27 @@ registry, which is where people expect to do that.
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from datetime import date
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CATEGORIES, DOMAIN, PANEL_TITLE
-from .store import ElmerStore
 from . import schedule
+from .const import CATEGORIES, DOMAIN
+from .entity import (
+    ElmerEntity,
+    ElmerRoutineEntity,
+    async_follow,
+    equipment_device_info,
+)
+from .store import ElmerStore, is_animal
 
 STATUS_ICON = {
     "overdue": "mdi:alert-circle",
@@ -59,46 +72,34 @@ async def async_setup_entry(
         ]
     )
 
-    known: set[str] = set()
+    async_follow(
+        store,
+        entry,
+        lambda: (t.get("id") for t in store.data["tasks"]),
+        lambda ids: async_add_entities(ElmerRoutineSensor(store, entry, i) for i in ids),
+    )
 
-    @callback
-    def sync_routines() -> None:
-        """Add entities for new routines; the registry drops removed ones."""
-        current = {t["id"] for t in store.data["tasks"] if t.get("id")}
-        new = current - known
-        if new:
-            known.update(new)
-            async_add_entities(
-                [ElmerRoutineSensor(store, entry, tid) for tid in sorted(new)]
-            )
+    def with_routines() -> set[str]:
+        """Equipment and animals that have a device page, which takes a routine."""
+        return {
+            t["equipmentId"]
+            for t in store.data["tasks"]
+            if t.get("equipmentId") and store.equipment(t["equipmentId"])
+        }
 
-    sync_routines()
-    entry.async_on_unload(store.add_listener(sync_routines))
-
-
-class ElmerEntity(SensorEntity):
-    """Shared plumbing: never polls, repaints when the store says so."""
-
-    _attr_should_poll = False
-    _attr_has_entity_name = True
-
-    def __init__(self, store: ElmerStore, entry: ConfigEntry) -> None:
-        self._store = store
-        self._entry = entry
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._store.add_listener(self.async_write_ha_state))
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
-            name=PANEL_TITLE,
-            manufacturer="Elmer",
-        )
+    async_follow(
+        store,
+        entry,
+        with_routines,
+        lambda ids: async_add_entities(
+            cls(store, entry, i)
+            for i in ids
+            for cls in (ElmerLastServicedSensor, ElmerEquipmentNextDueSensor)
+        ),
+    )
 
 
-class ElmerCountSensor(ElmerEntity):
+class ElmerCountSensor(ElmerEntity, SensorEntity):
     """How many things are in a given state."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -158,7 +159,7 @@ class ElmerCountSensor(ElmerEntity):
         }
 
 
-class ElmerNextDueSensor(ElmerEntity):
+class ElmerNextDueSensor(ElmerEntity, SensorEntity):
     """The soonest thing that isn't already overdue — one glanceable number."""
 
     _attr_name = "Next due"
@@ -195,53 +196,106 @@ class ElmerNextDueSensor(ElmerEntity):
         }
 
 
-class ElmerRoutineSensor(ElmerEntity):
+class ElmerEquipmentSensor(ElmerEntity, SensorEntity):
+    """A date about one piece of equipment or one animal as a whole.
+
+    A date rather than a timestamp, because a day is what Elmer records. A
+    timestamp would need a time of day made up for it, and Home Assistant would
+    then report that made-up time as "15 hours ago".
+    """
+
+    _attr_device_class = SensorDeviceClass.DATE
+
+    def __init__(self, store: ElmerStore, entry: ConfigEntry, equipment_id: str) -> None:
+        super().__init__(store, entry)
+        self._equipment_id = equipment_id
+
+    @property
+    def _record(self) -> dict | None:
+        return self._store.equipment(self._equipment_id)
+
+    @property
+    def available(self) -> bool:
+        return self._record is not None
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return equipment_device_info(self._store, self._entry, self._record)
+
+
+class ElmerLastServicedSensor(ElmerEquipmentSensor):
+    """The last day anything was done to it.
+
+    Routines marked done and Service Log or Care Log entries alike: a repair is
+    a service whether or not it was on a schedule.
+    """
+
+    _attr_icon = "mdi:calendar-check"
+
+    def __init__(self, store: ElmerStore, entry: ConfigEntry, equipment_id: str) -> None:
+        super().__init__(store, entry, equipment_id)
+        self._attr_unique_id = f"{entry.entry_id}_{equipment_id}_last_serviced"
+        # Nobody services a dog.
+        self._attr_name = "Last care" if is_animal(self._record) else "Last serviced"
+
+    @property
+    def native_value(self) -> date | None:
+        latest = self._store.last_service(self._equipment_id)
+        return schedule.parse_day(latest["doneOn"]) if latest else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        latest = self._store.last_service(self._equipment_id)
+        if not latest:
+            return {}
+        return {"what": latest["what"], "done_by": latest["by"]}
+
+
+class ElmerEquipmentNextDueSensor(ElmerEquipmentSensor):
+    """The day its most pressing routine is due, in the past if that one is late."""
+
+    _attr_name = "Next due"
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, store: ElmerStore, entry: ConfigEntry, equipment_id: str) -> None:
+        super().__init__(store, entry, equipment_id)
+        self._attr_unique_id = f"{entry.entry_id}_{equipment_id}_next_due"
+
+    def _next(self) -> dict | None:
+        # Paused routines and finished ones have no days left, and are not due.
+        rows = [
+            r
+            for r in self._store.rows()
+            if r["task"].get("equipmentId") == self._equipment_id
+            and r["state"]["daysLeft"] is not None
+        ]
+        return min(rows, key=lambda r: r["state"]["daysLeft"], default=None)
+
+    @property
+    def native_value(self) -> date | None:
+        row = self._next()
+        return schedule.parse_day(row["state"]["due"]) if row else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        row = self._next()
+        if not row:
+            return {}
+        return {
+            "routine": row["task"].get("name"),
+            "status": row["state"]["status"],
+            "days_left": row["state"]["daysLeft"],
+        }
+
+
+class ElmerRoutineSensor(ElmerRoutineEntity, SensorEntity):
     """Days until this routine is due. Negative means overdue."""
 
     _attr_native_unit_of_measurement = "d"
 
     def __init__(self, store: ElmerStore, entry: ConfigEntry, task_id: str) -> None:
-        super().__init__(store, entry)
-        self._task_id = task_id
+        super().__init__(store, entry, task_id)
         self._attr_unique_id = f"{entry.entry_id}_{task_id}"
-
-    @property
-    def _task(self) -> dict | None:
-        return self._store.task(self._task_id)
-
-    @property
-    def available(self) -> bool:
-        return self._task is not None
-
-    @property
-    def name(self) -> str | None:
-        task = self._task
-        return task.get("name") if task else None
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Group under the equipment, falling back to Elmer itself.
-
-        A routine with no equipment still needs a home, and the integration's
-        own device is the sensible one — otherwise the entity is orphaned.
-        """
-        task = self._task or {}
-        eq = self._store.equipment(task.get("equipmentId"))
-        if not eq:
-            return super().device_info
-        # An animal is a device of the same kind, with its breed where a
-        # machine has its model. Same identifier scheme either way, so a
-        # routine's entity never moves device because of what it belongs to.
-        animal = eq.get("type") == "animal"
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"equipment_{eq['id']}")},
-            name=eq.get("name") or ("Animal" if animal else "Equipment"),
-            manufacturer=eq.get("brand") or "Elmer",
-            model=(eq.get("breed") if animal else eq.get("model")) or None,
-            serial_number=eq.get("serial") or None,
-            suggested_area=eq.get("location") or None,
-            via_device=(DOMAIN, self._entry.entry_id),
-        )
 
     @property
     def native_value(self) -> int | None:

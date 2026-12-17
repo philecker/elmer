@@ -263,6 +263,7 @@ const SETTING_CONTROLS = {
   'set-badge': { key: () => 'badgeOverdue', value: (v) => v === '1' },
   'set-locations': { key: () => 'showLocations', value: (v) => v === '1' },
   'set-history-cost': { key: () => 'showHistoryCost', value: (v) => v === '1' },
+  'set-calendar-completed': { key: () => 'calendarCompleted', value: (v) => v === '1' },
   'set-weight-unit': { key: () => 'weightUnit', value: (v) => (v === 'kg' ? 'kg' : 'lb') },
   'set-soon': { key: () => 'dueSoonDays', value: (v) => clampInt(v, 0, 365, 0) },
 };
@@ -306,6 +307,10 @@ class ElmerPanel extends HTMLElement {
     // otherwise open the iPad's picker; calendar.js says why.
     this._ownCalendar = wantsOwnCalendar();
     this._calendar = null;
+
+    // A record a link asked for, until there is data to find it in.
+    this._linked = null;
+    this._onLocation = () => this._takeLink();
 
     this._signed = {};
     this._signedUntil = {};
@@ -402,6 +407,11 @@ class ElmerPanel extends HTMLElement {
     // where it will end up, and a wrong top is a wrong height.
     requestAnimationFrame(() => this._measurePanel());
 
+    // Home Assistant says so on the window whenever it changes page, which
+    // covers a link to another record followed while the panel is open.
+    window.addEventListener('location-changed', this._onLocation);
+    this._takeLink();
+
     this._render();
     if (this._hass && !this._unsub) this._connect();
   }
@@ -419,6 +429,7 @@ class ElmerPanel extends HTMLElement {
     if (this._media) this._media.removeEventListener('change', this._onThemeChange);
     if (this._resize) { this._resize.disconnect(); this._resize = null; }
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('location-changed', this._onLocation);
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._unsubscribe();
   }
@@ -471,6 +482,7 @@ class ElmerPanel extends HTMLElement {
         this.error = null;
         // Text as text before anything draws it: see cleanData.
         this.data = cleanData(snapshot);
+        this._openLinked();
         this._render();
       },
       { type: 'elmer/subscribe' },
@@ -481,6 +493,49 @@ class ElmerPanel extends HTMLElement {
       this.error = err && err.message ? err.message : 'Could not reach Elmer.';
       this._render();
     }
+  }
+
+  /**
+   * Pick up the record a link asked for: /elmer?record=<id>, which is where
+   * Visit on a device page goes.
+   *
+   * The address is put back to plain /elmer straight away. Left there it would
+   * reopen the same record on every reload, long after whoever followed the
+   * link had moved on to something else.
+   */
+  _takeLink() {
+    const here = (this._panel && this._panel.url_path) || null;
+    if (here && window.location.pathname.split('/').indexOf(here) < 0) return;
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get('record');
+    if (!id) return;
+    query.delete('record');
+    const rest = query.toString();
+    window.history.replaceState(
+      window.history.state, '',
+      window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash,
+    );
+    this._linked = id;
+    if (this.data) {
+      this._openLinked();
+      this._render();
+    }
+  }
+
+  /** Show the record a link asked for, now that there is data to find it in. */
+  _openLinked() {
+    const id = this._linked;
+    if (!id) return;
+    this._linked = null;
+    const rec = this.data.equipment.find((e) => e.id === id);
+    if (!rec) {
+      this._flash('That is no longer in Elmer.', 'error');
+      return;
+    }
+    if (this.sheet) this._closeSheet();
+    const animal = isAnimal(rec);
+    this.tab = animal ? 'animals' : 'equipment';
+    this.detail = { kind: animal ? 'animal' : 'equipment', id };
   }
 
   _onThemeChange() {
@@ -2338,7 +2393,7 @@ class ElmerPanel extends HTMLElement {
       log: this.data.log,
       settings: this.data.settings,
       exportedAt: Date.now(),
-      exportedBy: 'elmer-ha',
+      exportedBy: 'elmer',
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

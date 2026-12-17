@@ -53,6 +53,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # than one that shows a column of nothing. Off is for anybody who does
     # not type costs in, or does not want them on a screen in the kitchen.
     "showHistoryCost": True,
+    # Whether the Elmer calendar in Home Assistant carries what has been done
+    # as well as what is due. Home Assistant shows or hides a whole calendar
+    # and nothing finer, so anybody who only wants the jobs still to do needs
+    # somewhere to say so, and this is it.
+    "calendarCompleted": True,
     "viewRoutines": "list",
     "viewEquipment": "list",
     "viewParts": "list",
@@ -563,6 +568,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     settings["cardsWide"] = min(4, max(2, _int(settings.get("cardsWide"), 3)))
     settings["cardsNarrow"] = min(3, max(1, _int(settings.get("cardsNarrow"), 2)))
     settings["showHistoryCost"] = bool(settings.get("showHistoryCost", True))
+    settings["calendarCompleted"] = bool(settings.get("calendarCompleted", True))
     # Any animal turns the tab on, whatever the file said. Off means there are
     # none (the panel deletes them on the way), so animals with the setting
     # off can only be a file from somewhere else — and hiding what it brought
@@ -618,6 +624,9 @@ class ElmerStore:
         self.data: dict[str, Any] = empty_data()
         self._listeners: list[Callable[[], None]] = []
         self._dirty = False
+        # Elmer's own device in Home Assistant's registry, which the equipment
+        # devices name as their parent. Set during setup; see entity.py.
+        self.hub_device_id: str | None = None
 
     async def async_load(self) -> None:
         raw = await self._store.async_load()
@@ -646,6 +655,16 @@ class ElmerStore:
                 self._listeners.remove(cb)
 
         return remove
+
+    @callback
+    def async_new_day(self) -> None:
+        """Tell everyone to look again because the date changed, not the data.
+
+        Every status here is worked out from today, and nothing is written
+        when a day passes — so without this, everything that repaints on a
+        change goes on showing yesterday until somebody edits something.
+        """
+        self._notify()
 
     @callback
     def _notify(self) -> None:
@@ -681,6 +700,27 @@ class ElmerStore:
         ]
         out.sort(key=schedule.sort_key)
         return out
+
+    def last_service(self, equipment_id: str) -> dict | None:
+        """The latest thing done to a piece of equipment or an animal.
+
+        From the history first, which says what it was and who did it. A
+        routine's own last-done date counts too: one typed into the form when
+        the routine was set up never had a history entry.
+        """
+        found = [
+            {"doneOn": l["doneOn"], "what": l.get("taskName") or None, "by": l.get("by") or None}
+            for l in self.data["log"]
+            if l.get("equipmentId") == equipment_id and schedule.parse_day(l.get("doneOn"))
+        ]
+        found += [
+            {"doneOn": t["lastDone"], "what": t.get("name") or None, "by": None}
+            for t in self.data["tasks"]
+            if t.get("equipmentId") == equipment_id and schedule.parse_day(t.get("lastDone"))
+        ]
+        # max() keeps the first of equals, and the history is first and newest
+        # first, so two things on one day give the one recorded last.
+        return max(found, key=lambda f: schedule.parse_day(f["doneOn"]), default=None)
 
     def parts_short(self) -> list[dict]:
         """Parts the routines coming up need more of than are on the shelf.

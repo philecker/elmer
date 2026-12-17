@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -88,8 +89,21 @@ def to_day(value: date) -> str:
     return value.isoformat()
 
 
+# Whose midnight it is. The machine's own by default, which is right for the
+# checks in tools/; setup hands over Home Assistant's, because the two differ
+# wherever Home Assistant runs in a container that was never told its time zone
+# — there the machine is on UTC, and the day would turn over in the evening.
+_clock: Callable[[], date] = date.today
+
+
+def use_clock(clock: Callable[[], date]) -> None:
+    """Say where today comes from."""
+    global _clock
+    _clock = clock
+
+
 def today() -> str:
-    return to_day(date.today())
+    return to_day(_clock())
 
 
 def add_interval(iso: str, count: Any, unit: str) -> str | None:
@@ -440,6 +454,38 @@ def task_state(task: dict, due_soon_days: int = DUE_SOON_DAYS) -> dict:
         "progress": progress,
         "cycle": cycle,
     }
+
+
+def due_days(task: dict, state: dict, until: str) -> list[str]:
+    """The days a calendar should show a routine on, up to and including one.
+
+    The first is the day it is due, or today while it is late: the job is
+    still to do, and left on the day it was missed it would scroll out of
+    sight. Paused and finished routines have no days left and get none.
+
+    What follows depends on whether the future is known. Months, clock changes
+    and a yearly date come round when they come round. An interval is counted
+    from the day the job is actually done, so anything after the next one
+    would be a guess, and is left out.
+    """
+    due = parse_day(state.get("due"))
+    last = parse_day(until)
+    if due is None or last is None or state.get("daysLeft") is None:
+        return []
+    at = max(to_day(due), today())
+    kind = schedule_kind(task)
+    out = []
+    while at is not None and at <= until:
+        out.append(at)
+        if kind == "months":
+            at = next_seasonal(task.get("months"), at)
+        elif kind == "clocks":
+            at = next_clock(task.get("clocks"), at)
+        elif kind == "date" and yearly(task):
+            at = next_anniversary(task.get("onDate"), at)
+        else:
+            break
+    return out
 
 
 def _md(value: Any) -> str:

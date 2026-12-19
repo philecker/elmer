@@ -126,11 +126,13 @@ function describeSpan(days) {
  * The row has an icon in its ring where the tile has a number, so a late one
  * says its days outright here for as long as the number would have: rounding
  * 35 days off to "1 month" would leave the exact figure nowhere on the row.
+ *
+ * A card has less room for it than a row does, and asks for "late".
  */
-export function dueText(daysLeft) {
+export function dueText(daysLeft, word = 'overdue') {
   if (daysLeft < 0) {
     const n = -daysLeft;
-    return `${n > 99 ? describeSpan(n) : `${n} ${n === 1 ? 'day' : 'days'}`} overdue`;
+    return `${n > 99 ? describeSpan(n) : `${n} ${n === 1 ? 'day' : 'days'}`} ${word}`;
   }
   const text = relative(daysLeft);
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -3555,57 +3555,95 @@ async function main() {
     target.w >= 44 && target.h >= 44, `${target.w}×${target.h}`);
   check('and the search box does not run under it', target.overflow, false);
 
-  // --- the tiles in a row line up with each other -------------------------
-  // Measured on screen, because this was a layout fault rather than a data
-  // one: a routine with no equipment has one line of facts where its
-  // neighbours have two, and bottom-aligning the block alone put that line
-  // where the others keep their location. The urgency words then sat at
-  // different heights along the row.
-  //
-  // In a context of its own, on a desktop — where it was reported, and where
-  // a location fits on one line. Narrower than that most locations wrap to
-  // two, making a three-line block that sits higher again for a reason of
-  // its own. The page the rest of this section is using is left alone.
+  // --- the cards ----------------------------------------------------------
+  // What a card is for is the strip along the bottom: what is next, and when.
+  // In a context of its own, on a desktop. The page the rest of this section
+  // is using is left alone.
   {
     const wide = await open({ narrow: false, viewport: DESKTOP });
+    const readCards = () => wide.page.evaluate(() => {
+      const root = document.querySelector('elmer-panel').shadowRoot;
+      const text = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
+      return [...root.querySelectorAll('.tile.status')].map((t) => {
+        const box = t.getBoundingClientRect();
+        const next = t.querySelector('.next');
+        return {
+          id: t.dataset.id,
+          facts: [...t.querySelectorAll('.fact')].map(text),
+          what: text(next.querySelector('span')),
+          when: text(next.querySelector('b')),
+          tone: next.dataset.tone || '',
+          top: Math.round(box.top),
+          nameTop: Math.round(t.querySelector('.name').getBoundingClientRect().top),
+          stripTop: Math.round(next.getBoundingClientRect().top),
+          stripEnds: Math.abs(next.getBoundingClientRect().bottom - box.bottom) <= 1.5,
+          cut: [...t.querySelectorAll('.name, .fact, .next b')].filter((n) => n.scrollWidth > n.clientWidth + 1).length,
+        };
+      });
+    });
     await wide.page.waitForTimeout(160);
+    await wide.page.click(el('.tab[data-value="equipment"]'));
+    await wide.page.click(el('.viewseg button[data-value="cards"]'));
+    await wide.page.waitForTimeout(240);
+    const things = await readCards();
+    // Worked out again here from the routines themselves.
+    const due = await wide.page.evaluate(() => {
+      const { tasks, computed } = window.__snapshot();
+      const out = {};
+      for (const t of tasks) {
+        const st = computed.states[t.id];
+        if (!t.equipmentId || st.status === 'paused' || st.status === 'done' || st.daysLeft === null) continue;
+        const was = out[t.equipmentId];
+        if (!was || st.daysLeft < was.days) out[t.equipmentId] = { name: t.name, days: st.daysLeft, status: st.status };
+      }
+      return out;
+    });
+    const dated = things.filter((c) => due[c.id]);
+    ok('equipment cards are there to read', dated.length >= 4, JSON.stringify(things));
+    check('each names the routine that is next', dated.map((c) => c.what), dated.map((c) => due[c.id].name));
+    const overdue = dated.filter((c) => due[c.id].status === 'overdue');
+    ok('some of them late', overdue.length >= 1);
+    check('saying how late, in the late colour', overdue.map((c) => [c.when, c.tone]),
+      overdue.map((c) => [`${-due[c.id].days} days late`, 'overdue']));
+    ok('the strip runs along the very bottom', things.every((c) => c.stripEnds), JSON.stringify(things));
+    check('under a heading, a card does not name its location again',
+      things.filter((c) => c.facts.join(' ').includes('Basement')).length, 0);
+
+    await wide.page.evaluate(() => window.__panel._hass.connection.sendMessagePromise({
+      type: 'elmer/apply',
+      ops: [
+        { kind: 'settings.put', payload: { showLocations: false } },
+        { kind: 'equipment.put', payload: { id: 'zbare', name: 'Spare Thing', location: 'Shed' } },
+      ],
+    }));
+    await wide.page.waitForTimeout(240);
+    const flat = await readCards();
+    ok('without the headings it does', flat.find((c) => c.id === 'eq1').facts[0].startsWith('Basement · '),
+      JSON.stringify(flat[0]));
+    const idle = flat.find((c) => c.id === 'zbare');
+    check('one with nothing to do says so, in no colour',
+      [idle.facts, idle.what, idle.when, idle.tone], [['Shed'], 'No routines yet', '', '']);
+    // Along a row, whatever each one has above its strip.
+    const crooked = flat.filter((a) => flat.some((b) => b.top === a.top && b.stripTop !== a.stripTop));
+    check('the strips along a row line up', crooked.map((c) => c.id), []);
+    await wide.page.evaluate(() => window.__panel._hass.connection.sendMessagePromise({
+      type: 'elmer/apply',
+      ops: [{ kind: 'settings.put', payload: { showLocations: true } }],
+    }));
+
     await wide.page.click(el('.tab[data-value="routines"]'));
     await wide.page.waitForTimeout(140);
     await wide.page.click(el('.viewseg button[data-value="cards"]'));
     await wide.page.waitForTimeout(240);
-
-    const bare = await wide.page.evaluate(() => {
-      const root = document.querySelector('elmer-panel').shadowRoot;
-      const tile = root.querySelector('.tile[data-id="t12"]');
-      if (!tile) return null;
-      const meta = tile.querySelector('.meta');
-      const lh = parseFloat(getComputedStyle(meta).lineHeight) || 1;
-      const lines = (el2) => Math.round(el2.getBoundingClientRect().height / lh);
-      // Matched by tile height rather than by grid row. Which tiles share a
-      // row depends on how the groups happen to divide — this one is last in
-      // its group and sits alone — while any tile of the same height has to
-      // put its first line of facts in the same place, row or no row.
-      const mineHeight = Math.round(tile.getBoundingClientRect().height);
-      const sibling = [...root.querySelectorAll('.tile')].find((t) => t !== tile
-        && Math.round(t.getBoundingClientRect().height) === mineHeight
-        && t.querySelector('.meta').innerHTML.includes('<br>')
-        && lines(t.querySelector('.meta')) === 2);
-      const topIn = (t) => Math.round(t.querySelector('.meta b').getBoundingClientRect().top
-        - t.getBoundingClientRect().top);
-      return {
-        lines: lines(meta),
-        hasBreak: meta.innerHTML.includes('<br>'),
-        mineTop: topIn(tile),
-        siblingTop: sibling ? topIn(sibling) : null,
-      };
-    });
-    ok('the sample has a routine attached to no equipment', bare !== null, 'no t12 tile');
-    check('whose facts really are one line', bare.hasBreak, false);
-    check('but which still reserves the second', bare.lines, 2);
-    ok('with a tile of the same height to compare against',
-      bare.siblingTop !== null, 'none found');
-    check('so its urgency line stands at the same height',
-      bare.mineTop, bare.siblingTop);
+    const jobs = await readCards();
+    const filter = jobs.find((c) => c.id === 't1');
+    check('a routine card has what it is for, and where', [filter.facts, filter.what],
+      [['Furnace / Air Conditioner'], 'Basement']);
+    const lone = jobs.find((c) => c.id === 't12');
+    check('one for nothing in particular says how often instead', [lone.facts.length, lone.what.startsWith('every ')], [0, true]);
+    ok('names stand level with their icons whatever is beside them',
+      new Set(jobs.filter((c) => c.facts.length === 1).map((c) => c.nameTop - c.top)).size <= 2, JSON.stringify(jobs));
+    check('and nothing on a card is cut', jobs.filter((c) => c.cut).map((c) => c.id), []);
 
     // The rings down the page never argue with the numbers beside them. The
     // ring is drawn from the state rather than measured off the pixels, so
@@ -4405,7 +4443,7 @@ async function main() {
       await ap.evaluate(() => [window.__snapshot().settings.viewAnimals, window.__snapshot().settings.viewEquipment]),
       ['cards', 'list']);
     ok('a card keeps the birthday on a line of its own',
-      (await panelText(ap, '.tile[data-id="a1"] .meta')).includes('Turns 5 in 4 days'));
+      (await ap.$$eval(el('.tile[data-id="a1"] .fact'), (n) => n.map((x) => x.textContent.trim()))).includes('Turns 5 in 4 days'));
     await ap.click(el('.findrow [data-value="list"]'));
 
     // --- an animal's page

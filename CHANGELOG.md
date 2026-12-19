@@ -7,6 +7,19 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.17.0
+
+### Changed
+
+- **Cards say what is next.** Equipment, animal and routine cards have a strip
+  along the bottom, in the color of how soon it is, with when it is due: "30
+  days late" or "In 4 days". On equipment and animals it names the routine
+  too. It replaces the OK, Due and Overdue tags.
+- Routine cards have the icon of what they are for inside the ring, the same
+  as the rows in the list.
+- With **Group by location** off, equipment and animal cards fill the width and
+  each one says where it is.
+
 ## 1.16.0
 
 ### Changed

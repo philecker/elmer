@@ -545,13 +545,13 @@ export const CSS = `
    one control a paused routine needs is the one that brings it back. */
 .row[data-paused] .title,
 .row[data-paused] .sub,
-.tile[data-paused] .name,
-.tile[data-paused] .meta { opacity: 0.55; }
+.tile[data-paused] .text,
+.tile[data-paused] .next { opacity: 0.55; }
 .tag[data-tone="snoozed"] { background: var(--surface-2); color: var(--ink-3); }
 .row[data-paused] .meter,
 .tile[data-paused] .meter { opacity: 0.4; }
 .row[data-paused] .sub b,
-.tile[data-paused] .meta b { color: var(--ink-3); font-style: italic; }
+.tile[data-paused] .next b { color: var(--ink-3); font-style: italic; }
 
 /* The way out of a form, under the buttons rather than among them: pausing
    is rare and deliberate, and should not sit where the thumb lands for the
@@ -673,6 +673,71 @@ export const CSS = `
 /* The stepper and the tick act on the spot; the tile behind them opens a
    page. A click resolves to the nearest thing that handles one. */
 .tile .stepper, .tile .tick { cursor: pointer; }
+
+/* A card with what is next along the bottom. The strip is cut by the card's
+   own corners, and sits at the foot of it, so along a row the strips line up
+   whatever is above them. */
+.tile.status {
+  container-type: inline-size;
+  gap: 0;
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.tile .who {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: start;
+  gap: 8px 12px;
+  padding: 12px;
+}
+/* Centred on the icon when it is shorter than it, and level with its top when
+   it is not. Measured off the icon rather than off the card, so a taller
+   neighbour does not pull the words down. */
+.tile .text {
+  min-width: 0;
+  min-height: calc(38px * var(--ui-scale));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.tile.status .name { font-weight: 600; overflow-wrap: anywhere; }
+.tile .fact {
+  margin-top: 1px;
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.45;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.tile .next {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1px 10px;
+  padding: calc(8px * var(--ui-scale)) 12px;
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.4;
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+.tile .next span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .next b { flex: none; font-weight: 600; }
+.tile .next[data-tone="ok"] { background: var(--accent-soft); }
+.tile .next[data-tone="due"] { background: var(--brass-soft); }
+.tile .next[data-tone="overdue"] { background: var(--rust-soft); }
+.tile .next[data-tone="ok"] b { color: var(--accent); }
+.tile .next[data-tone="due"] b { color: var(--brass); }
+.tile .next[data-tone="overdue"] b { color: var(--rust); }
+/* A narrow card, two across a phone: the name goes under the icon and has the
+   whole width, and the strip takes a line each for when and what rather than
+   cutting the routine's name to a few letters. */
+@container (max-width: 229px) {
+  .tile .who { grid-template-columns: 1fr auto; }
+  .tile .text { grid-column: 1 / -1; grid-row: 2; min-height: 0; }
+  .tile .next { flex-direction: column-reverse; align-items: stretch; justify-content: flex-end; }
+}
 
 /* A log read top to bottom is a chronology, so it is drawn as one: a rail
    down the left with a dot per entry, rather than a stack of cards. */
@@ -1476,7 +1541,6 @@ a.btn { text-decoration: none; }
    news, where everything else there is a standing fact. On a card it takes a
    line of its own under the age. */
 .bday { color: var(--accent); font-weight: 600; }
-.tile .meta .bday { display: block; }
 /* A paragraph in a sheet, for the ones that explain rather than ask. */
 .sheetp { margin: 0; line-height: 1.5; }
 .sheetp.quiet { color: var(--ink-2); }

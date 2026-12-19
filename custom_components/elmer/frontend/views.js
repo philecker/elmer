@@ -12,7 +12,7 @@
 
 import { icon, hasIcon, EQUIPMENT_ICONS, ANIMAL_ICONS } from './icons.js';
 import {
-  esc, html, raw, meter, dueText, relative, formatDay, categoryLabel, CATEGORIES,
+  esc, html, raw, meter, dueText, formatDay, categoryLabel, CATEGORIES,
   INTERVAL_UNITS, intervalText, scheduleText, monthsText, MONTHS_LONG,
   scheduleKind, CLOCK_LABELS, dayOfMonth, costText, monthSpend,
   safeHref, asLink, linkLabel, daysBetween, MONTHS,
@@ -161,14 +161,6 @@ function equipmentGlyph(eq, size = 19) {
   return `<div class="glyph">${icon(equipmentIcon(eq), size)}</div>`;
 }
 
-/** Equipment name and location, as one subtitle line. */
-function whereLine(eq, showLocations) {
-  if (!eq) return '';
-  const bits = [eq.name];
-  if (showLocations && eq.location) bits.push(eq.location);
-  return bits.filter(Boolean).join(' · ');
-}
-
 /* --------------------------------------------------------------- routines -- */
 
 /** What a routine's ring goes around: the icon of whatever it is for. */
@@ -224,39 +216,81 @@ export function routineRow(row, state, opts = {}) {
 }
 
 /**
- * The same routine as a tile.
+ * A card: what it is, and along the bottom, what is next for it and when.
  *
- * The ring and the tick keep the corners a thumb already reaches for. What a
- * tile cannot keep is the row's one wide line of context, so it wraps under
- * the name instead of being truncated into uselessness.
+ * `mark` is the icon or ring and `tick` a button beside it. The strip is the
+ * only coloured thing on a card, so a page of them can be looked over for red
+ * without reading any.
+ */
+function statusCard({ act, id, mark, name, lines, next, tick = '', paused = false }) {
+  return html`<div class="tile status" data-act="${act}" data-id="${id}" role="button" tabindex="0"${raw(paused ? ' data-paused="1"' : '')}>
+    <div class="who">
+      ${raw(mark)}
+      <div class="text">
+        <div class="name">${name}</div>
+        ${raw(lines.filter(Boolean).map((l) => `<div class="fact">${l}</div>`).join(''))}
+      </div>
+      ${raw(tick)}
+    </div>
+    <div class="next"${raw(next.tone ? ` data-tone="${esc(next.tone)}"` : '')}>
+      ${raw(next.what ? `<span>${esc(next.what)}</span>` : '')}
+      ${raw(next.when ? `<b>${esc(next.when)}</b>` : '')}
+    </div>
+  </div>`;
+}
+
+/** The strip's colour. One that is put off or has no date is in none of them. */
+function toneOf(status) {
+  return ['overdue', 'due', 'ok', 'snoozed'].includes(status) ? (status === 'snoozed' ? 'ok' : status) : '';
+}
+
+/**
+ * What is next for a piece of equipment or an animal: the routine with the
+ * fewest days left, which is the latest one when any are late.
+ */
+function nextFor(tasks, state) {
+  if (!tasks.length) return { what: 'No routines yet' };
+  const stateOf = (t) => state.computed.states[t.id] || {};
+  const dated = tasks.filter((t) => stateOf(t).status !== 'paused' && Number.isFinite(stateOf(t).daysLeft))
+    .sort((a, b) => stateOf(a).daysLeft - stateOf(b).daysLeft || a.name.localeCompare(b.name));
+  if (!dated.length) {
+    return { what: tasks.every((t) => stateOf(t).status === 'paused') ? 'Paused' : 'Nothing scheduled' };
+  }
+  const st = stateOf(dated[0]);
+  return { what: dated[0].name, when: dueText(st.daysLeft, 'late'), tone: toneOf(st.status) };
+}
+
+/**
+ * The same routine as a card.
+ *
+ * Its strip has where rather than what, since the card is already named for
+ * what is to be done. One that is nowhere says how often instead.
  */
 export function routineTile(row, state, opts = {}) {
   const t = row.task;
   const st = row.state;
-  const place = opts.hideEquipment
-    ? scheduleText(t)
-    : whereLine(row.equipment, state.settings.showLocations);
-  const where = st.snoozedUntil ? ['Snoozed', place].filter(Boolean).join(' · ') : place;
-  const tone = st.status === 'overdue' || st.status === 'due' ? st.status : '';
-  const busy = opts.busy ? ' data-busy="1"' : '';
+  const eq = row.equipment;
   const off = st.status === 'paused';
-
-  return html`<div class="tile" data-act="routine" data-id="${t.id}" role="button" tabindex="0"${raw(off ? ' data-paused="1"' : '')}>
-    <div class="top">
-      ${raw(meter(st))}
-      ${raw(off
-        ? `<button class="tick" data-act="resume" data-id="${esc(t.id)}"
-            title="Resume this routine" aria-label="Resume ${esc(t.name)}">${icon('play', 17)}</button>`
-        : `<button class="tick" data-act="complete" data-id="${esc(t.id)}"${busy}
-            title="Mark done today" aria-label="Mark ${esc(t.name)} done today">${icon('check', 17)}</button>`)}
-    </div>
-    <div class="name">${t.name}</div>
-    <div class="meta"><b${raw(tone ? ` data-tone="${esc(tone)}"` : '')}>${raw(
-    off ? 'Paused' : esc(relative(st.daysLeft))
-  )}</b>${raw(
-      where ? `<br>${esc(where)}` : ''
-    )}</div>
-  </div>`;
+  const busy = opts.busy ? ' data-busy="1"' : '';
+  const where = (eq && state.settings.showLocations && eq.location) || scheduleText(t);
+  return statusCard({
+    act: 'routine',
+    id: t.id,
+    mark: meter(st, icon(routineIcon(eq), 21)),
+    name: t.name,
+    lines: [eq ? esc(eq.name) : ''],
+    paused: off,
+    next: {
+      what: st.snoozedUntil ? `Snoozed · ${where}` : where,
+      when: off ? 'Paused' : dueText(st.daysLeft, 'late'),
+      tone: toneOf(st.status),
+    },
+    tick: off
+      ? `<button class="tick" data-act="resume" data-id="${esc(t.id)}"
+          title="Resume this routine" aria-label="Resume ${esc(t.name)}">${icon('play', 17)}</button>`
+      : `<button class="tick" data-act="complete" data-id="${esc(t.id)}"${busy}
+          title="Mark done today" aria-label="Mark ${esc(t.name)} done today">${icon('check', 17)}</button>`,
+  });
 }
 
 // In urgency order, the same order the list sorts in.
@@ -441,16 +475,20 @@ export function equipmentView(state) {
           const made = [eq.brand, eq.model].filter(Boolean).join(' ');
           const tag = worst === 'idle' ? '' : `<span class="tag" data-tone="${esc(worst)}">${esc(worst)}</span>`;
 
-          // As a tile the glyph stops being decoration and becomes the thing
-          // you scan for, which is why this list suits cards best of the
-          // three. The chevron goes: a tile is plainly a thing to press, and
-          // an arrow in a corner only competes with the status tag.
+          // Under a heading that names the room, the card need not. Without
+          // the headings it is the only place that can.
           if (shape === 'cards') {
-            return html`<div class="tile" data-act="equipment" data-id="${eq.id}" role="button" tabindex="0">
-              <div class="top">${raw(equipmentGlyph(eq, 21))}${raw(tag)}</div>
-              <div class="name">${eq.name}</div>
-              <div class="meta">${routines}${raw(made ? `<br>${esc(made)}` : '')}</div>
-            </div>`;
+            return statusCard({
+              act: 'equipment',
+              id: eq.id,
+              mark: equipmentGlyph(eq, 21),
+              name: eq.name,
+              lines: [
+                esc([where ? '' : eq.location, n ? routines : ''].filter(Boolean).join(' · ')),
+                esc(made),
+              ],
+              next: nextFor(tasks, state),
+            });
           }
 
           return html`<div class="row" data-act="equipment" data-id="${eq.id}" role="button" tabindex="0">
@@ -2316,11 +2354,18 @@ export function animalsView(state) {
       const kind = speciesOf(a)[1];
 
       if (shape === 'cards') {
-        return html`<div class="tile" data-act="animal" data-id="${a.id}" role="button" tabindex="0">
-          <div class="top">${raw(animalGlyph(a, 21))}${raw(tag)}</div>
-          <div class="name">${a.name}</div>
-          <div class="meta">${[kind, what].filter(Boolean).join(' · ')}${raw(bday ? `<span class="bday">${esc(bday)}</span>` : '')}</div>
-        </div>`;
+        return statusCard({
+          act: 'animal',
+          id: a.id,
+          mark: animalGlyph(a, 21),
+          name: a.name,
+          lines: [
+            esc([kind, what].filter(Boolean).join(' · ')),
+            where ? '' : esc(a.location || ''),
+            bday ? `<span class="bday">${esc(bday)}</span>` : '',
+          ],
+          next: nextFor(tasks, state),
+        });
       }
       // One line on a row, so a coming birthday takes the age's place — it
       // says the age as well, and a phone has no room for both.

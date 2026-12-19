@@ -304,8 +304,8 @@ export const CSS = `
   background: var(--paper);
   z-index: 3;
 }
-/* With no line under the row, the list fades out beneath it instead of being
-   cut off in mid-air. No taller than the padding at the top of .pad, so
+/* The list fades out as it goes under, rather than being cut off against the
+   line, which is only as wide as the column. No taller than the padding at the top of .pad, so
    nothing is dimmed until it is actually on its way past. */
 .tabs::after {
   content: "";
@@ -325,6 +325,7 @@ export const CSS = `
   max-width: var(--content);
   margin: 0 auto;
   padding: 0 calc(var(--gutter) + var(--safe-r)) 0 calc(var(--gutter) + var(--safe-l));
+  border-bottom: 1px solid var(--accent);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -1195,12 +1196,9 @@ export const CSS = `
 .row .sub[data-tone="overdue"] b { color: var(--rust); }
 .row .sub[data-tone="due"] b { color: var(--brass); }
 
-/* A routine: three lines, or two on the page of the thing it is for. Every row
-   in a list is one height, so a routine that is for nothing in particular
-   keeps the room of the line it does not have. The line heights are stated so
-   that the floor can be worked out from them, whatever the font. */
-.row.routine { min-height: calc(21px + 54px * var(--ui-scale)); }
-.row.routine[data-short] { min-height: calc(21px + 42px * var(--ui-scale)); }
+/* A routine: two lines beside a ring that is taller than both, so the ring is
+   what sets the height and every row in a list is the same. */
+.row.routine { min-height: calc(21px + 42px * var(--ui-scale)); }
 .row.routine .sub { line-height: 1.35; }
 .row.routine .tick {
   width: calc(40px * var(--ui-scale));

@@ -359,11 +359,21 @@ async function main() {
   ok('the list is narrowed', searched.titles.length > 0
     && searched.titles.length < counts.overdue + counts.due + counts.new + counts.ok,
     JSON.stringify(searched.titles));
-  ok('to things that match somewhere', await page.evaluate(() => {
+  // Asked of the routines rather than of the words on the rows: a row shows
+  // what it is for as an icon, and is still found by its name.
+  const matching = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
-    return [...root.querySelectorAll('.row')].every(
-      (r) => r.textContent.toLowerCase().includes('furnace'));
-  }));
+    const { tasks, equipment, computed } = window.__snapshot();
+    const hit = (t) => {
+      const eq = equipment.find((e) => e.id === t.equipmentId) || {};
+      return [t.name, eq.name, eq.location].some((x) => (x || '').toLowerCase().includes('furnace'));
+    };
+    return {
+      shown: [...root.querySelectorAll('.row.routine')].map((r) => r.dataset.id).sort(),
+      want: tasks.filter((t) => hit(t) && computed.states[t.id].status !== 'done').map((t) => t.id).sort(),
+    };
+  });
+  check('to the ones that match somewhere, and all of them', matching.shown, matching.want);
   ok('and the groups shrink to what is left',
     searched.groups.length > 0 && searched.groups.length <= 4, JSON.stringify(searched.groups));
 
@@ -424,8 +434,8 @@ async function main() {
   check('rows are a uniform height', [...new Set(heights)].length, 1);
 
   // --- what a routine's row says ----------------------------------------
-  // The icon of what it is for in the ring, then its name, what it is for,
-  // and when and where, a line to each.
+  // The icon of what it is for in the ring, then its name, and one line of
+  // when and where.
   const readRow = (id) => page.evaluate((key) => {
     const row = document.querySelector('elmer-panel').shadowRoot.querySelector(`.row.routine[data-id="${key}"]`);
     if (!row) return null;
@@ -440,12 +450,13 @@ async function main() {
     };
   }, id);
   const late = await readRow('t1');
-  check('a late routine says what it is for, then how late and where', late.lines,
-    ['Furnace / Air Conditioner', `${-late.days} days overdue · Basement`]);
+  check('a late routine says how late and where, on one line', late.lines,
+    [`${-late.days} days overdue · Basement`]);
   check('with an icon in its ring rather than a number', [late.icon, late.digits], [true, '']);
   check('and nothing on it cut off on a phone', late.cut, 0);
   const alone = await readRow('t12');
-  check('a routine for nothing in particular says only when', alone.lines.length, 1);
+  ok('a routine for nothing in particular says only when', alone.lines.length === 1 && !alone.lines[0].includes('·'),
+    JSON.stringify(alone.lines));
   ok('and still has an icon', alone.icon);
 
   // --- tap targets clear 44px on a phone --------------------------------
@@ -4087,8 +4098,19 @@ async function main() {
   });
   check("the header ends where Home Assistant's does, at every text size", bars.out,
     { small: 56, default: 56, large: 56, larger: 56, themed: 48 });
-  check('and the line is under it, not under the tabs',
+  check('and its line is under it, not under the whole width of the tabs',
     [bars.headerLine, bars.tabsLine], ['1px', '0px']);
+  const rule = await page.evaluate(() => {
+    const host = document.querySelector('elmer-panel');
+    const cs = getComputedStyle(host.shadowRoot.querySelector('.tabsinner'));
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--accent)';
+    host.shadowRoot.querySelector('.tabsinner').append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    return [cs.borderBottomWidth, cs.borderBottomColor === accent];
+  });
+  check('the tabs have one of their own, in the accent', rule, ['1px', true]);
 
   // The label is centred on its capitals. With the trim the span's own box is
   // the cap height, so its centre and the pill's are the same point.

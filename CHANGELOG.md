@@ -7,6 +7,17 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.18.0
+
+### Changed
+
+- **Shorter routine rows.** Each is two lines: its name, then how soon it is
+  due and where. The icon in the ring says what it is for, in place of the
+  line that named it, so more routines fit on a screen. With no location to
+  show, the name of the equipment or animal is there instead.
+- The tabs have a thin green line under them.
+- Settings no longer shows today's date under About.
+
 ## 1.17.0
 
 ### Changed

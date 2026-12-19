@@ -171,22 +171,24 @@ function routineIcon(owner) {
 }
 
 /**
- * A routine in a list: its name, what it is for, and when, a line to each.
+ * A routine in a list: its name, and under it when it is due and where.
  *
- * What it is for used to share the last line with when it is due and where it
- * is, and on a phone the three did not fit: "Furnace / Air Conditioner" took
- * the line and the location was cut off.
+ * What it is for is the icon in the ring, not words. Beside the date and the
+ * location there is no room for it on a phone, where "Furnace / Air
+ * Conditioner" took the line and the location was cut off, and on a line of
+ * its own it made every row half as tall again.
  */
 export function routineRow(row, state, opts = {}) {
   const t = row.task;
   const st = row.state;
   const eq = row.equipment;
   // Inside a piece of equipment, naming it on every row says nothing — the
-  // interval is what you actually want there, and the row is a line shorter.
-  const name = opts.hideEquipment || !eq ? '' : eq.name;
+  // interval is what you actually want there. Elsewhere it is where the thing
+  // is, or its name when there is no location to show: an icon alone would not
+  // say which of two smoke alarms is meant.
   const where = opts.hideEquipment
     ? scheduleText(t)
-    : (eq && state.settings.showLocations && eq.location) || '';
+    : (eq && ((state.settings.showLocations && eq.location) || eq.name)) || '';
   const tone = st.status === 'overdue' || st.status === 'due' ? st.status : '';
   const busy = opts.busy ? ' data-busy="1"' : '';
   const off = st.status === 'paused';
@@ -197,11 +199,10 @@ export function routineRow(row, state, opts = {}) {
   const lead = off ? 'Paused' : dueText(st.daysLeft);
   const context = [st.snoozedUntil ? 'Snoozed' : '', where].filter(Boolean).join(' · ');
 
-  return html`<div class="row routine"${raw(opts.hideEquipment ? ' data-short' : '')} data-act="routine" data-id="${t.id}" role="button" tabindex="0"${raw(off ? ' data-paused="1"' : '')}>
+  return html`<div class="row routine" data-act="routine" data-id="${t.id}" role="button" tabindex="0"${raw(off ? ' data-paused="1"' : '')}>
     ${raw(meter(st, icon(routineIcon(eq), 21)))}
     <div class="body">
       <div class="title">${t.name}</div>
-      ${raw(name ? `<div class="sub for"><span class="txt">${esc(name)}</span></div>` : '')}
       <div class="sub"${raw(tone ? ` data-tone="${esc(tone)}"` : '')}>
         <b>${lead}</b>
         ${raw(context ? `<span class="dot">·</span><span class="txt">${esc(context)}</span>` : '')}
@@ -1469,7 +1470,7 @@ export function settingsView(state) {
       </div>`]))}
       ${raw(group('About', [html`<div class="setbody">
         <p class="setname">Elmer ${state.version}</p>
-        <p class="quiet">Built and maintained by Phil Ecker. Free and open source, with nothing sent anywhere. Today is ${formatDay(state.computed.today, state.computed.today)}.</p>
+        <p class="quiet">Built and maintained by Phil Ecker. Free and open source, with nothing sent anywhere.</p>
         <div class="btnrow">
           <a class="btn" href="https://buymeacoffee.com/philecker"
             target="_blank" rel="noopener noreferrer">${raw(icon('link', 16))}Buy me a coffee</a>

@@ -164,6 +164,14 @@ async function main() {
     await p.selectOption(`select[data-act="${act}"]`, value);
   };
 
+  // Each list is a page of its own, opened from its row in Settings.
+  const openList = async (p, kind) => {
+    await p.click(el('.tab[data-value="settings"]'));
+    await p.waitForTimeout(60);
+    await p.click(el(`.setrow[data-act="open-list"][data-id="${kind}"]`));
+    await p.waitForSelector(el(`.card[data-list="${kind}"]`));
+  };
+
   // Sheets and toasts animate in over ~220ms. Screenshotting the instant a
   // selector appears catches them half-transparent, which reads as a rendering
   // bug in the review and isn't one.
@@ -283,8 +291,7 @@ async function main() {
 
   // A row that only holds a field or a stepper is not a way into anything, so
   // it must not claim to be one.
-  await page.click(el('.tab[data-value="settings"]'));
-  await page.waitForTimeout(90);
+  await openList(page, 'location');
   const inert = await ringOf('.groprow');
   check('a settings row stays flat under the pointer', inert.shadow, atRest);
 
@@ -415,6 +422,31 @@ async function main() {
     return [...root.querySelectorAll('.card .row')].map((r) => Math.round(r.getBoundingClientRect().height));
   });
   check('rows are a uniform height', [...new Set(heights)].length, 1);
+
+  // --- what a routine's row says ----------------------------------------
+  // The icon of what it is for in the ring, then its name, what it is for,
+  // and when and where, a line to each.
+  const readRow = (id) => page.evaluate((key) => {
+    const row = document.querySelector('elmer-panel').shadowRoot.querySelector(`.row.routine[data-id="${key}"]`);
+    if (!row) return null;
+    const st = window.__snapshot().computed.states[key];
+    return {
+      title: row.querySelector('.title').textContent.trim(),
+      lines: [...row.querySelectorAll('.sub')].map((n) => n.textContent.replace(/\s*·\s*/g, ' · ').replace(/\s+/g, ' ').trim()),
+      icon: !!row.querySelector('.meter .pip .ic'),
+      digits: row.querySelector('.meter').textContent.trim(),
+      days: st.daysLeft,
+      cut: [...row.querySelectorAll('.title, .txt')].filter((n) => n.scrollWidth > n.clientWidth + 1).length,
+    };
+  }, id);
+  const late = await readRow('t1');
+  check('a late routine says what it is for, then how late and where', late.lines,
+    ['Furnace / Air Conditioner', `${-late.days} days overdue · Basement`]);
+  check('with an icon in its ring rather than a number', [late.icon, late.digits], [true, '']);
+  check('and nothing on it cut off on a phone', late.cut, 0);
+  const alone = await readRow('t12');
+  check('a routine for nothing in particular says only when', alone.lines.length, 1);
+  ok('and still has an icon', alone.icon);
 
   // --- tap targets clear 44px on a phone --------------------------------
   const small = await page.evaluate(() => {
@@ -607,6 +639,28 @@ async function main() {
   await page.waitForSelector(el('.sheet'));
   ok('sheet titles itself with the routine',
     (await page.textContent(el('.sheet h2'))).includes('Add Salt'));
+  // It opens as its row did: ring and icon, name, when, and how often.
+  const head = await page.evaluate(() => {
+    const root = document.querySelector('elmer-panel').shadowRoot;
+    const sheet = root.querySelector('.sheet');
+    const row = root.querySelector('.row[data-id="t6"]');
+    return {
+      ring: !!sheet.querySelector('header .meter .pip .ic'),
+      same: sheet.querySelector('header .sub b').textContent === row.querySelector('.sub b').textContent,
+      uses: sheet.querySelector('.useline .sub').textContent,
+      facts: [...sheet.querySelectorAll('.facts dt')].map((n) => n.textContent),
+      buttons: [...sheet.querySelectorAll('.sheetfoot button')].map((n) => n.dataset.act),
+    };
+  });
+  check('the heading matches the row it came from', [head.ring, head.same], [true, true]);
+  check('with the facts under it', head.facts, ['Equipment', 'Last done', 'Due']);
+  check('and the buttons it has always had', head.buttons, ['edit-routine', 'snooze-open', 'save-log', 'pause']);
+  await page.click(el('.useline [data-act="step"][data-delta="1"]'));
+  const used = await page.evaluate(() => {
+    const line = document.querySelector('elmer-panel').shadowRoot.querySelector('.useline');
+    return [line.querySelector('input').value, line.querySelector('.sub').textContent];
+  });
+  ok('using one more of a supply says so', head.uses !== used[1] && used[1].includes('2'), JSON.stringify([head.uses, used]));
   await shot(page, 'phone-routine-sheet.png');
   // Escape closes it.
   await page.keyboard.press('Escape');
@@ -1718,7 +1772,7 @@ async function main() {
   // And with grouping off it is one list, still alphabetical.
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(90);
-  await page.selectOption(el('select[data-act="set-locations"]'), '0');
+  await page.setChecked(el('input[data-act="set-locations"]'), false);
   await page.waitForTimeout(160);
   await page.click(el('.tab[data-value="parts"]'));
   await page.waitForTimeout(120);
@@ -1739,16 +1793,16 @@ async function main() {
   const azParts = await partNames();
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(90);
-  await page.selectOption(el('select[data-act="set-sort-dir"][data-tab="parts"]'), 'desc');
+  await page.selectOption(el('#sort-parts'), 'name:desc');
   await page.waitForTimeout(200);
   check('Z to A reverses the parts list', await partNames(), [...azParts].reverse());
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(90);
-  await page.selectOption(el('select[data-act="set-sort-dir"][data-tab="parts"]'), 'asc');
+  await page.selectOption(el('#sort-parts'), 'name:asc');
   await page.waitForTimeout(200);
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(90);
-  await page.selectOption(el('select[data-act="set-locations"]'), '1');
+  await page.setChecked(el('input[data-act="set-locations"]'), true);
   await page.waitForTimeout(160);
   await page.click(el('.tab[data-value="parts"]'));
   await page.waitForTimeout(120);
@@ -2151,10 +2205,10 @@ async function main() {
 
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(140);
-  check('the setting offers yes or no',
-    await page.$$eval(el('select[data-act="set-history-cost"] option'), (n) => n.map((x) => x.value)),
-    ['1', '0']);
-  await page.selectOption(el('select[data-act="set-history-cost"]'), '0');
+  check('the setting is a switch, and on',
+    await page.$eval(el('input[data-act="set-history-cost"]'), (n) => [n.getAttribute('role'), n.checked]),
+    ['switch', true]);
+  await page.setChecked(el('input[data-act="set-history-cost"]'), false);
   await page.waitForTimeout(220);
   await page.click(el('.tab[data-value="history"]'));
   await page.waitForTimeout(200);
@@ -2165,7 +2219,7 @@ async function main() {
 
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(140);
-  await page.selectOption(el('select[data-act="set-history-cost"]'), '1');
+  await page.setChecked(el('input[data-act="set-history-cost"]'), true);
   await page.waitForTimeout(220);
   await page.click(el('.tab[data-value="history"]'));
   await page.waitForTimeout(200);
@@ -2176,12 +2230,12 @@ async function main() {
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(140);
   check('completed work is on the calendar to begin with',
-    await page.$eval(el('select[data-act="set-calendar-completed"]'), (n) => n.value), '1');
-  await page.selectOption(el('select[data-act="set-calendar-completed"]'), '0');
+    await page.$eval(el('input[data-act="set-calendar-completed"]'), (n) => n.checked), true);
+  await page.setChecked(el('input[data-act="set-calendar-completed"]'), false);
   await page.waitForTimeout(220);
   check('and turning it off is saved',
     await page.evaluate(() => window.__snapshot().settings.calendarCompleted), false);
-  await page.selectOption(el('select[data-act="set-calendar-completed"]'), '1');
+  await page.setChecked(el('input[data-act="set-calendar-completed"]'), true);
   await page.waitForTimeout(220);
   await page.click(el('.tab[data-value="history"]'));
   await page.waitForTimeout(200);
@@ -2334,54 +2388,98 @@ async function main() {
   await setTextSize(page, 'default');
   await page.waitForTimeout(160);
 
-  const sections = await page.$$eval(el('.pad .label'), (n) => n.map((x) => x.textContent.trim()));
+  const sections = await page.$$eval(el('.pad .setgroup h2'), (n) => n.map((x) => x.textContent.trim()));
   // The badge is off until asked for: Home Assistant gives a custom panel's
   // own sidebar row no badge, so this one lands on the Notifications row, and
   // that is a change in what Elmer does rather than how it looks.
   check('the overdue badge is off by default',
     await page.evaluate(() => window.__snapshot().settings.badgeOverdue), false);
-  await page.selectOption(el('select[data-act="set-badge"]'), '1');
+  await page.setChecked(el('input[data-act="set-badge"]'), true);
   await page.waitForTimeout(200);
   check('and can be turned on',
     await page.evaluate(() => window.__snapshot().settings.badgeOverdue), true);
-  await page.selectOption(el('select[data-act="set-badge"]'), '0');
+  await page.setChecked(el('input[data-act="set-badge"]'), false);
   await page.waitForTimeout(200);
   check('and off again',
     await page.evaluate(() => window.__snapshot().settings.badgeOverdue), false);
 
   check('settings sections read in order', sections,
-    ['Appearance', 'Sorting', 'Locations', 'Categories', 'Scheduling', 'Where your data lives',
-      'Data export', 'About', 'Support']);
+    ['Appearance', 'Home Assistant', 'Lists and history', 'Animals', 'Scheduling', 'Manage',
+      'Your data', 'About']);
+
+  // --- the rows themselves -------------------------------------------------
+  // What is drawn at the right of a row is text, with the real menu laid over
+  // it unseen. Nothing but this keeps the two saying the same thing.
+  const rowValues = () => page.evaluate(() => {
+    const root = document.querySelector('elmer-panel').shadowRoot;
+    return [...root.querySelectorAll('.setrow.pick')].filter((r) => r.querySelector('select')).map((r) => {
+      const select = r.querySelector('select');
+      const a = r.getBoundingClientRect();
+      const b = select.getBoundingClientRect();
+      return {
+        id: select.id,
+        same: r.querySelector('.setvalue').textContent.trim() === select.selectedOptions[0].textContent.trim(),
+        whole: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1,
+        named: select.labels.length === 1,
+      };
+    });
+  });
+  const picks = await rowValues();
+  ok('every menu row shows what it is set to', picks.length >= 8 && picks.every((x) => x.same), JSON.stringify(picks));
+  // The worst case for room: the largest text, on the narrowest phone.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 340, height: size.height });
+  await setTextSize(page, 'larger');
+  await page.waitForTimeout(160);
+  const tight = await page.evaluate(() => {
+    const root = document.querySelector('elmer-panel').shadowRoot;
+    const words = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+    return [...root.querySelectorAll('.setrow')].filter((row) => {
+      const beside = row.querySelector('.setvalue, .switch, .counter');
+      return words(row.querySelector('.settext')).right > beside.getBoundingClientRect().left
+        || beside.getBoundingClientRect().right > row.getBoundingClientRect().right;
+    }).map((row) => row.textContent.replace(/\s+/g, ' ').trim().slice(0, 40));
+  });
+  check('and nothing runs into anything at the largest text on a small phone', tight, []);
+  await setTextSize(page, 'default');
+  await page.setViewportSize(size);
+  await page.waitForTimeout(160);
+  ok('and is a menu from edge to edge, with a name', picks.every((x) => x.whole && x.named), JSON.stringify(picks));
+
+  // The buttons beside the number. Quick taps count together and are saved
+  // once, when they stop.
+  const soonWas = await page.evaluate(() => window.__snapshot().settings.dueSoonDays);
+  for (let n = 0; n < 3; n += 1) await page.click(el('#soon-more'));
+  check('tapping more counts up at once', Number(await page.inputValue(el('#soon'))), soonWas + 3);
+  await page.waitForTimeout(700);
+  check('and is saved', await page.evaluate(() => window.__snapshot().settings.dueSoonDays), soonWas + 3);
+  for (let n = 0; n < 3; n += 1) await page.click(el('#soon-less'));
+  await page.waitForTimeout(700);
+  check('and down again', await page.evaluate(() => window.__snapshot().settings.dueSoonDays), soonWas);
+  check('keeping the focus where it was through the repaint',
+    await page.evaluate(() => (document.querySelector('elmer-panel').shadowRoot.activeElement || {}).id), 'soon-less');
 
   // --- sorting ------------------------------------------------------------
-  // Equipment gets both orders; parts carry no date, so they get a direction
-  // and no field menu at all rather than a menu of one. Routines and history
-  // have no control anywhere and must not grow one.
-  check('only equipment offers a choice of order',
-    await page.$$eval(el('select[data-act="set-sort"]'), (n) => n.map((x) => x.dataset.tab)),
-    ['equipment']);
-  check('and both lists offer a direction',
-    await page.$$eval(el('select[data-act="set-sort-dir"]'), (n) => n.map((x) => x.dataset.tab)),
+  // Equipment gets both orders; supplies carry no date, so theirs is only
+  // which way round. Routines and history have no control anywhere and must
+  // not grow one.
+  const orders = async (id) => page.$$eval(el(`#${id} option`), (n) => n.map((x) => x.textContent.trim()));
+  check('two lists can be sorted',
+    await page.$$eval(el('select[data-act="set-order"]'), (n) => n.map((x) => x.dataset.tab)),
     ['equipment', 'parts']);
   check('equipment sorts alphabetically out of the box',
     await page.evaluate(() => window.__snapshot().settings.sortEquipment), 'name');
-  check('the two orders are the two that exist',
-    await page.$$eval(el('select[data-act="set-sort"] option'), (n) => n.map((x) => x.textContent.trim())),
-    ['Alphabetical', 'Chronological']);
-
-  // The direction menu is named after the order above it and renames itself
-  // when that changes. This is the whole reason the control repaints.
-  const dirLabels = async (tab) => page.$$eval(
-    el(`select[data-act="set-sort-dir"][data-tab="${tab}"] option`),
-    (n) => n.map((x) => x.textContent.trim()),
-  );
-  check('alphabetical reads A to Z', await dirLabels('equipment'), ['A to Z', 'Z to A']);
-  check('and parts, having only that, read the same', await dirLabels('parts'), ['A to Z', 'Z to A']);
-  await page.selectOption(el('select[data-act="set-sort"][data-tab="equipment"]'), 'date');
+  check('equipment by name or by date, either way round', await orders('sort-equipment'),
+    ['Name, A to Z', 'Name, Z to A', 'Date, oldest first', 'Date, newest first']);
+  check('supplies by name only', await orders('sort-parts'), ['A to Z', 'Z to A']);
+  await page.selectOption(el('#sort-equipment'), 'date:asc');
   await page.waitForTimeout(220);
-  check('chronological renames it', await dirLabels('equipment'), ['Oldest first', 'Newest first']);
-  check('and the order was stored',
-    await page.evaluate(() => window.__snapshot().settings.sortEquipment), 'date');
+  check('the order and its direction are stored together',
+    await page.evaluate(() => {
+      const { sortEquipment, sortEquipmentDir } = window.__snapshot().settings;
+      return [sortEquipment, sortEquipmentDir];
+    }), ['date', 'asc']);
+  ok('and the row says the new one', (await rowValues()).every((x) => x.same));
 
   // Order actually applied to the list, not just stored. Read off the rendered
   // rows, grouped, so this also proves the sort runs inside each group rather
@@ -2400,7 +2498,7 @@ async function main() {
   const byDate = await equipNames();
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(150);
-  await page.selectOption(el('select[data-act="set-sort-dir"][data-tab="equipment"]'), 'desc');
+  await page.selectOption(el('#sort-equipment'), 'date:desc');
   await page.waitForTimeout(220);
   await page.click(el('.tab[data-value="equipment"]'));
   await page.waitForTimeout(200);
@@ -2421,7 +2519,7 @@ async function main() {
   // check would pass without ever comparing the two.
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(150);
-  await page.selectOption(el('select[data-act="set-locations"]'), '0');
+  await page.setChecked(el('input[data-act="set-locations"]'), false);
   await page.waitForTimeout(220);
 
   const undatedLast = async () => {
@@ -2446,31 +2544,31 @@ async function main() {
     String(await undatedLast()));
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(150);
-  await page.selectOption(el('select[data-act="set-sort-dir"][data-tab="equipment"]'), 'asc');
+  await page.selectOption(el('#sort-equipment'), 'date:asc');
   await page.waitForTimeout(220);
   ok('and stays there oldest first', await undatedLast() === true, String(await undatedLast()));
 
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(150);
-  await page.selectOption(el('select[data-act="set-locations"]'), '1');
-  await page.selectOption(el('select[data-act="set-sort"][data-tab="equipment"]'), 'name');
+  await page.setChecked(el('input[data-act="set-locations"]'), true);
+  await page.selectOption(el('#sort-equipment'), 'name:asc');
   await page.waitForTimeout(220);
 
   // The support link leaves Home Assistant, so it opens in a new tab and must
   // not hand the opener over with it.
   const support = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
-    const a = root.querySelector('.support a.btn');
+    const a = root.querySelector('.settings a.btn');
     if (!a) return null;
     return {
       href: a.getAttribute('href'),
       target: a.getAttribute('target'),
       rel: a.getAttribute('rel'),
       underlined: getComputedStyle(a).textDecorationLine,
-      paras: root.querySelectorAll('.support p').length,
+      says: root.querySelector('.setbody .quiet').textContent,
       // .note is pre-wrap and would keep the source indentation of a block
       // written inside a template literal; this one must not be.
-      wrap: getComputedStyle(root.querySelector('.support p')).whiteSpace,
+      wrap: getComputedStyle(root.querySelector('.setbody p')).whiteSpace,
     };
   });
   ok('settings has a support section', support !== null);
@@ -2479,7 +2577,7 @@ async function main() {
   ok('without handing over the opener',
     /noopener/.test(support.rel || '') && /noreferrer/.test(support.rel || ''), support.rel);
   check('the link does not arrive underlined', support.underlined, 'none');
-  check('and the blurb is there', support.paras, 2);
+  ok('and who made it', support.says.includes('Phil Ecker'), support.says);
   check('set as prose, not preformatted', support.wrap, 'normal');
 
   check('due-soon window saved',
@@ -2493,13 +2591,13 @@ async function main() {
   // testing the current scale factor.
   const hints = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
-    const sizes = [...new Set([...root.querySelectorAll('.hint')]
+    const sizes = [...new Set([...root.querySelectorAll('.setsub')]
       .map((n) => parseFloat(getComputedStyle(n).fontSize)))];
-    const body = parseFloat(getComputedStyle(root.querySelector('.note')).fontSize);
+    const body = parseFloat(getComputedStyle(root.querySelector('.setname')).fontSize);
     return { sizes, body };
   });
-  check('every hint is the same size', hints.sizes.length, 1);
-  ok('and smaller than body text', hints.sizes[0] < hints.body,
+  check('every line under a setting is the same size', hints.sizes.length, 1);
+  ok('and smaller than the name above it', hints.sizes[0] < hints.body,
     `hint ${hints.sizes[0]} vs body ${hints.body}`);
 
   await shot(page, 'phone-settings.png');
@@ -2738,22 +2836,23 @@ async function main() {
   await page.click(el('.tab[data-value="settings"]'));
   await page.waitForTimeout(90);
 
-  const groupRows = async () => page.evaluate(() => {
-    const root = document.querySelector('elmer-panel').shadowRoot;
-    const labels = [...root.querySelectorAll('.pad .label')];
-    const read = (heading) => {
-      const label = labels.find((n) => n.textContent.trim() === heading);
-      const card = label && label.nextElementSibling;
-      return [...card.querySelectorAll('.groprow')].map((r) => ({
+  const groupRows = async () => {
+    const read = async (kind) => {
+      await openList(page, kind);
+      return page.$$eval(el('.groprow'), (n) => n.map((r) => ({
         title: r.querySelector('.title').textContent.trim(),
         sub: r.querySelector('.sub .txt').textContent.trim(),
         value: (r.querySelector('[data-act="clear-group"]') || {}).dataset?.value,
         rename: !!r.querySelector('[data-act="rename-group"]'),
-      }));
+      })));
     };
-    return { locations: read('Locations'), categories: read('Categories') };
-  });
+    const categories = await read('category');
+    return { locations: await read('location'), categories };
+  };
 
+  check('Settings says how long each list is',
+    await page.$$eval(el('.setrow[data-act="open-list"]'), (n) => n.map((r) => r.textContent.replace(/\s+/g, ' ').trim())),
+    ['Locations 4', 'Categories 5']);
   const groups = await groupRows();
   check('every location in use is listed, alphabetically',
     groups.locations.map((r) => r.title), ['Basement', 'Garage', 'Hallway', 'Kitchen']);
@@ -2852,6 +2951,7 @@ async function main() {
   // A built-in category comes off the equipment the same way, by slug. Done
   // first, and on a piece in a different room from the location cleared below,
   // so neither of these two can mask the other.
+  await openList(page, 'category');
   await page.click(el('.groprow [data-act="clear-group"][data-value="safety"]'));
   await page.waitForTimeout(240);
   const noSafety = await page.evaluate(() => {
@@ -3316,7 +3416,7 @@ async function main() {
       daysLeft: s.computed.states[id].daysLeft,
       counted: s.computed.counts.snoozed,
       lead: r ? r.querySelector('.sub b').textContent.trim() : null,
-      txt: r && r.querySelector('.sub .txt') ? r.querySelector('.sub .txt').textContent.trim() : null,
+      txt: r && r.querySelector('.sub b ~ .txt') ? r.querySelector('.sub b ~ .txt').textContent.trim() : null,
       group: label ? label.textContent.replace(/\d+$/, '').trim() : null,
     };
   }, sleeper);
@@ -3326,8 +3426,8 @@ async function main() {
   const slept = await sleepState();
   ok('it is asleep until a real day', /^\d{4}-\d{2}-\d{2}$/.test(slept.until || ''), String(slept.until));
   check('snoozed inside the due-soon window, it is due soon', [slept.status, slept.group], ['due', 'Due soon']);
-  check('and says how long until it is due', [slept.daysLeft, slept.lead], [14, 'in 14 days']);
-  check('with Snoozed beside it', slept.txt, 'Snoozed');
+  check('and says how long until it is due', [slept.daysLeft, slept.lead], [14, 'In 14 days']);
+  check('with Snoozed beside it, ahead of where it is', slept.txt, 'Snoozed · Basement');
   check('counted as due soon, not asleep', slept.counted, 0);
   await shot(page, 'snoozed-due-soon.png');
 
@@ -3346,7 +3446,7 @@ async function main() {
   await page.waitForTimeout(320);
   const long = await sleepState();
   check('snoozed past the window, it is under Snoozed', [long.status, long.group], ['snoozed', 'Snoozed']);
-  check('still saying how long until it is due', [long.daysLeft, long.lead, long.txt], [30, 'in 30 days', 'Snoozed']);
+  check('still saying how long until it is due', [long.daysLeft, long.lead, long.txt], [30, 'In 30 days', 'Snoozed · Basement']);
   check('counted as asleep', long.counted, 1);
 
   // Waking it puts it back exactly where it was.
@@ -3891,15 +3991,15 @@ async function main() {
   check('search and filters line up with the list', aligned, { '.search': 0, '.pills': 0 });
 
   // The tab row spans the panel but its tabs sit in the content's column, so
-  // the first label starts on the same vertical as the list below it.
+  // the first pill starts on the same vertical as the list below it.
   const tabAligned = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
     const card = root.querySelector('.card').getBoundingClientRect();
-    const glyph = root.querySelector('.tab .ic').getBoundingClientRect();
+    const pill = root.querySelector('.tab').getBoundingClientRect();
     const bar = root.querySelector('.tabs').getBoundingClientRect();
     const host = document.querySelector('elmer-panel').getBoundingClientRect();
     return {
-      tabToContent: Math.round(glyph.left - card.left),
+      tabToContent: Math.round(pill.left - card.left),
       barSpansPanel: Math.round(bar.width - host.width),
     };
   });
@@ -3922,7 +4022,51 @@ async function main() {
   check('the tab row pans sideways only', tabTouch.touchAction, 'pan-x');
   check('and does not chain its scroll to the page', [tabTouch.overscrollX, tabTouch.overscrollY], ['contain', 'contain']);
   check('and cannot scroll vertically at all', tabTouch.overflowY, 'hidden');
-  check('while its rule still spans the panel', tabAligned.barSpansPanel, 0);
+  check('while the row still spans the panel', tabAligned.barSpansPanel, 0);
+
+  // The header ends level with Home Assistant's own, which is 56px with its
+  // line inside that, and the text size must not move it: the sidebar's does
+  // not move. --header-height is HA's, so a theme that sets it is followed.
+  const bars = await page.evaluate(() => {
+    const host = document.querySelector('elmer-panel');
+    const header = host.shadowRoot.querySelector('.header');
+    const bottom = () => header.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
+    const was = host.getAttribute('data-text');
+    const out = {};
+    for (const size of ['small', 'default', 'large', 'larger']) {
+      host.setAttribute('data-text', size);
+      out[size] = bottom();
+    }
+    host.setAttribute('data-text', was);
+    document.documentElement.style.setProperty('--header-height', '48px');
+    out.themed = bottom();
+    document.documentElement.style.removeProperty('--header-height');
+    return {
+      out,
+      headerLine: getComputedStyle(header).borderBottomWidth,
+      tabsLine: getComputedStyle(host.shadowRoot.querySelector('.tabs')).borderBottomWidth,
+    };
+  });
+  check("the header ends where Home Assistant's does, at every text size", bars.out,
+    { small: 56, default: 56, large: 56, larger: 56, themed: 48 });
+  check('and the line is under it, not under the tabs',
+    [bars.headerLine, bars.tabsLine], ['1px', '0px']);
+
+  // The label is centred on its capitals. With the trim the span's own box is
+  // the cap height, so its centre and the pill's are the same point.
+  const centred = await page.evaluate(() => {
+    const root = document.querySelector('elmer-panel').shadowRoot;
+    return [...root.querySelectorAll('.tab')].every((t) => {
+      const span = t.querySelector('span');
+      const cs = getComputedStyle(t, '::before');
+      const r = t.getBoundingClientRect();
+      const pill = (r.top + parseFloat(cs.top) + r.bottom - parseFloat(cs.bottom)) / 2;
+      const s = span.getBoundingClientRect();
+      return s.height < parseFloat(getComputedStyle(span).fontSize)
+        && Math.abs((s.top + s.bottom) / 2 - pill) < 0.1;
+    });
+  });
+  ok('tab labels are centred in the pill by their capitals', centred);
 
   // The header belongs to the same column: the brand on the list's left edge,
   // the add button on its right, rather than stranded in the window's corners.
@@ -4176,16 +4320,16 @@ async function main() {
     const off = await open({ viewport: DESK });
     const op = off.page;
     check('Animals is off by default, with no tab',
-      [(await tabKeys(op)).includes('animals'), await op.$eval(el('select[data-act="set-animals"]'), (n) => n.value).catch(() => null)],
+      [(await tabKeys(op)).includes('animals'), await op.$eval(el('input[data-act="set-animals"]'), (n) => n.checked).catch(() => null)],
       [false, null]);
     await go(op, 'settings');
     check('with Animals off, Locations is one list with no headings',
       await op.evaluate(() => {
         const root = document.querySelector('elmer-panel').shadowRoot;
-        return [root.querySelectorAll('.subhead').length, root.querySelectorAll('.card[data-list]').length];
+        return [root.querySelectorAll('.subhead').length, root.querySelectorAll('[data-act="open-list"]').length];
       }), [0, 2]);
     check('the setting is there, and Off',
-      await op.$eval(el('select[data-act="set-animals"]'), (n) => n.value), '0');
+      await op.$eval(el('input[data-act="set-animals"]'), (n) => n.checked), false);
     check('with no pounds-or-kilograms setting while it is off',
       await op.$$eval(el('select[data-act="set-weight-unit"]'), (n) => n.length), 0);
     await go(op, 'routines');
@@ -4204,7 +4348,7 @@ async function main() {
 
     // Turning it on with nothing to lose needs no question.
     await go(op, 'settings');
-    await op.selectOption(el('select[data-act="set-animals"]'), '1');
+    await op.setChecked(el('input[data-act="set-animals"]'), true);
     await op.waitForFunction(() => window.__snapshot().settings.showAnimals === true);
     await op.waitForTimeout(60);
     check('turning it on adds the tab, between Equipment and Parts',
@@ -4212,9 +4356,8 @@ async function main() {
     await go(op, 'animals');
     ok('with no animals it says how to start', (await panelText(op, '.scroll')).includes('No animals yet'));
     check('and the header offers to add one', await panelText(op, '.addbtn'), 'Add Animal');
-    await op.selectOption(el('select[data-act="set-animals"]'), '0').catch(() => {});
     await go(op, 'settings');
-    await op.selectOption(el('select[data-act="set-animals"]'), '0');
+    await op.setChecked(el('input[data-act="set-animals"]'), false);
     await op.waitForFunction(() => window.__snapshot().settings.showAnimals === false);
     check('and off again with none, without asking', await op.$$eval(el('.sheet'), (n) => n.length), 0);
     await off.ctx.close();
@@ -4371,8 +4514,8 @@ async function main() {
 
     // --- logging a service records whose it was
     await ap.evaluate(() => document.querySelector('elmer-panel')._openSheet({ kind: 'routine', id: 'ta2' }));
-    await ap.waitForSelector(el('.sheet .kv'));
-    check('a routine\'s sheet says Animal, not Equipment', await panelText(ap, '.sheet .kv dt'), 'Animal');
+    await ap.waitForSelector(el('.sheet .facts'));
+    check('a routine\'s sheet says Animal, not Equipment', await panelText(ap, '.sheet .facts dt'), 'Animal');
     await ap.evaluate(() => document.querySelector('elmer-panel')._closeSheet());
     await ap.evaluate(() => window.__panel._hass.connection.sendMessagePromise({ type: 'elmer/complete', taskId: 'ta6' }));
     await ap.waitForTimeout(80);
@@ -4393,17 +4536,20 @@ async function main() {
     }, list);
     await go(ap, 'settings');
     check('Locations is the one list, with no second one beside it',
-      await ap.evaluate(() => [...document.querySelector('elmer-panel').shadowRoot.querySelectorAll('.card[data-list]')]
-        .map((c) => c.dataset.list)), ['location', 'category', 'species']);
+      await ap.evaluate(() => [...document.querySelector('elmer-panel').shadowRoot.querySelectorAll('[data-act="open-list"]')]
+        .map((c) => c.dataset.id)), ['location', 'category', 'species']);
+    await openList(ap, 'location');
     const rooms = Object.fromEntries((await cardRows(ap, 'location')).map((r) => [r.name, r.sub]));
     check('and each place says what it holds, of every kind',
       [rooms.Barn, rooms.House, rooms.Basement],
       ['1 animal', '2 animals and 1 supply', '2 pieces of equipment and 2 supplies']);
+    await openList(ap, 'species');
     const kinds = await cardRows(ap, 'species');
     check('a list of species, Elmer\'s own marked built in and not renamable',
       kinds.map((r) => [r.name, r.sub, r.rename]),
       [['Cat', '1 animal · built in', false], ['Chicken', '1 animal · built in', false],
         ['Dog', '1 animal · built in', false], ['Horse', '1 animal · built in', false]]);
+    await go(ap, 'settings');
     ok('the data summary counts animals apart from equipment',
       (await panelText(ap, '.scroll')).includes('5 pieces of equipment, 4 animals,'));
 
@@ -4427,6 +4573,7 @@ async function main() {
     }));
     await ap.waitForTimeout(60);
     await go(ap, 'settings');
+    await openList(ap, 'location');
     await ap.click(el('[data-act="rename-group"][data-field="location"][data-value="Barn"]'));
     await ap.waitForSelector(el('.sheet #f-group'));
     ok('renaming says how far it reaches', (await panelText(ap, '.sheet .hint')).includes('1 piece of equipment and 1 animal'),
@@ -4469,6 +4616,7 @@ async function main() {
       await ap.evaluate(() => window.__snapshot().equipment.find((e) => e.name === 'Dusty').species), 'horse');
 
     await go(ap, 'settings');
+    await openList(ap, 'species');
     const withEmu = await cardRows(ap, 'species');
     check('an added species is listed, and can be renamed',
       withEmu.filter((r) => r.name === 'Emu').map((r) => [r.sub, r.rename]), [['1 animal', true]]);
@@ -4667,14 +4815,14 @@ async function main() {
 
     // --- turning Animals off asks, then deletes
     await go(ap, 'settings');
-    await ap.selectOption(el('select[data-act="set-animals"]'), '0');
+    await ap.click(el('input[data-act="set-animals"]'));
     await ap.waitForSelector(el('.sheet [data-act="confirm-animals-off"]'));
     const warning = await panelText(ap, '.sheet');
     ok('the warning names every animal', ['Biscuit', 'Juniper', 'Backyard Hens', 'Clover'].every((n) => warning.includes(n)), warning);
     ok('and how many routines go with them', warning.includes('and their 8 routines'), warning);
-    check('nothing has changed yet, and the menu still says On',
-      [await ap.evaluate(() => window.__snapshot().settings.showAnimals), await ap.$eval(el('select[data-act="set-animals"]'), (n) => n.value)],
-      [true, '1']);
+    check('nothing has changed yet, and the switch is still on',
+      [await ap.evaluate(() => window.__snapshot().settings.showAnimals), await ap.$eval(el('input[data-act="set-animals"]'), (n) => n.checked)],
+      [true, true]);
     check('the warning\'s buttons are Cancel and Delete',
       await ap.$eval(el('.sheet [data-act="confirm-animals-off"]'), (b) => [...b.parentElement.querySelectorAll('.btn')].map((x) => x.textContent.trim())),
       ['Cancel', 'Delete']);
@@ -4685,7 +4833,7 @@ async function main() {
 
     const equipmentBefore = await ap.evaluate(() => window.__snapshot().equipment.filter((e) => e.type !== 'animal').length);
     const historyBefore = await ap.evaluate(() => window.__snapshot().log.length);
-    await ap.selectOption(el('select[data-act="set-animals"]'), '0');
+    await ap.click(el('input[data-act="set-animals"]'));
     await ap.waitForSelector(el('.sheet [data-act="confirm-animals-off"]'));
     await ap.click(el('.sheet [data-act="confirm-animals-off"]'));
     await ap.waitForFunction(() => window.__snapshot().settings.showAnimals === false);

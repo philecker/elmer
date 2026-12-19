@@ -102,12 +102,14 @@ export const CSS = `
 
   --gutter: 14px;
   --content: 820px;
-  /* A tab's own padding, which must stay at or below --gutter: the tab row is
-     inset by the difference so a tab's label lands on the content's left edge,
-     and a larger value would want negative padding, which clamps to zero and
-     silently breaks the alignment. */
-  --tab-pad: 10px;
-  --header-h: calc(52px * var(--ui-scale));
+  /* The air at each end of a tab's pill. */
+  --tab-pad: 12px;
+  /* Home Assistant's own bar height, so the line under this header and the one
+     under the sidebar's title are the same line. Never multiplied by
+     --ui-scale: the sidebar does not grow with Elmer's text size, so a header
+     that did would step away from it at every size but one. The tallest thing
+     in here, the add button, still fits at the largest. */
+  --header-h: var(--header-height, 56px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -223,6 +225,8 @@ export const CSS = `
 
 .header {
   height: var(--header-h);
+  /* The line is inside the height, as it is in Home Assistant's sidebar. */
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
   position: relative;
   z-index: 4;
@@ -292,20 +296,35 @@ export const CSS = `
 
 /* ---------- tab row ---------- */
 
+/* On the page's own background rather than the header's, so the header ends
+   level with Home Assistant's. It is still a row of the grid, outside the
+   scroller, which is what keeps it from scrolling away. */
 .tabs {
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  background: var(--paper);
   z-index: 3;
 }
-/* The same measure and gutter as .pad, so the first tab's label starts on the
-   same vertical as the content beneath it. */
+/* With no line under the row, the list fades out beneath it instead of being
+   cut off in mid-air. No taller than the padding at the top of .pad, so
+   nothing is dimmed until it is actually on its way past. */
+.tabs::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background: linear-gradient(var(--paper), transparent);
+  pointer-events: none;
+}
+/* The same measure and gutter as .pad, so the first pill starts on the same
+   vertical as the card beneath it. */
 .tabsinner {
   display: flex;
   gap: 2px;
   max-width: var(--content);
   margin: 0 auto;
-  padding: 0 calc(var(--gutter) - var(--tab-pad) + var(--safe-r))
-           0 calc(var(--gutter) - var(--tab-pad) + var(--safe-l));
+  padding: 0 calc(var(--gutter) + var(--safe-r)) 0 calc(var(--gutter) + var(--safe-l));
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -337,28 +356,35 @@ export const CSS = `
   text-transform: uppercase;
   /* 46px, so a thumb can hit it as easily as a mouse. */
   min-height: calc(46px * var(--ui-scale));
-  /* Tight enough that four of the five fit on a 390px phone; the row scrolls
-     for the last one, and the half-visible tab is what signals that it does. */
+  /* The row scrolls where the tabs do not all fit, and the half-visible tab at
+     the edge is what signals that it does. */
   padding: 0 var(--tab-pad);
   cursor: pointer;
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
-  /* The underline is drawn by a child so it can sit on the row's border. */
+  outline: none;        /* drawn on the pill below, not on the taller button */
 }
+/* The pill is drawn inside the tab rather than being the tab, so the part you
+   can press keeps the row's full height. */
+.tab::before {
+  content: "";
+  position: absolute;
+  inset: calc(7px * var(--ui-scale)) 0;
+  border-radius: 999px;
+  background: transparent;
+}
+.tab > * { position: relative; }
+/* Centre the capitals themselves, not the line box around them. A line box
+   leaves room under the baseline for descenders that capitals do not have, and
+   how much differs by font, so the label sat high or low by the theme. Trimmed
+   to cap height and baseline, the box being centred is the letters. Browsers
+   without it fall back to the line box, at most about a pixel out. */
+.tab > span { text-box: trim-both cap alphabetic; }
 .tab .ic { opacity: 0.85; }
 .tab[aria-selected="true"] { color: var(--accent); }
 .tab[aria-selected="true"] .ic { opacity: 1; }
-.tab::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: transparent;
-}
-.tab[aria-selected="true"]::after { background: var(--accent); }
+.tab[aria-selected="true"]::before { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.tab:focus-visible::before { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tab:hover:not([aria-selected="true"]) { color: var(--ink-2); }
 
 .tab .badge {
@@ -373,6 +399,7 @@ export const CSS = `
   font-weight: 700;
   line-height: 17px;
   text-align: center;
+  align-content: center;   /* the trimmed digit, in a box of fixed height */
   letter-spacing: 0;
 }
 
@@ -1103,6 +1130,18 @@ export const CSS = `
 .row .sub[data-tone="overdue"] b { color: var(--rust); }
 .row .sub[data-tone="due"] b { color: var(--brass); }
 
+/* A routine: three lines, or two on the page of the thing it is for. Every row
+   in a list is one height, so a routine that is for nothing in particular
+   keeps the room of the line it does not have. The line heights are stated so
+   that the floor can be worked out from them, whatever the font. */
+.row.routine { min-height: calc(21px + 54px * var(--ui-scale)); }
+.row.routine[data-short] { min-height: calc(21px + 42px * var(--ui-scale)); }
+.row.routine .sub { line-height: 1.35; }
+.row.routine .tick {
+  width: calc(40px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+}
+
 .glyph {
   flex: none;
   width: calc(36px * var(--ui-scale));
@@ -1122,9 +1161,13 @@ export const CSS = `
   width: calc(34px * var(--ui-scale));
   height: calc(34px * var(--ui-scale));
 }
-/* The ring is drawn at a fixed 34 in its own coordinates, so the box scales
+.meter[data-glyph] {
+  width: calc(42px * var(--ui-scale));
+  height: calc(42px * var(--ui-scale));
+}
+/* The ring is drawn at a fixed size in its own coordinates, so the box scales
    and the drawing follows it rather than being re-measured. */
-.meter svg { transform: rotate(-90deg); display: block; width: 100%; height: 100%; }
+.meter .ring { transform: rotate(-90deg); display: block; width: 100%; height: 100%; }
 .meter .track { stroke: var(--line); }
 .meter .fill {
   stroke-linecap: round;
@@ -1149,6 +1192,8 @@ export const CSS = `
 }
 .meter[data-status="overdue"] .pip { color: var(--rust); }
 .meter[data-status="due"] .pip { color: var(--brass); }
+/* The ring carries the state. The icon only says what the thing is. */
+.meter[data-glyph] .pip { color: var(--ink-2); }
 
 /* ---------- tick ---------- */
 
@@ -1239,17 +1284,6 @@ export const CSS = `
    arrives underlined. */
 a.btn { text-decoration: none; }
 
-/* Prose in a card. Not .note, which is pre-wrap for text somebody typed and
-   would keep this block's own source indentation. */
-.support { padding: 2px 12px 14px; }
-.support p {
-  margin: 10px 0 0;
-  font-size: calc(13px * var(--ui-scale));
-  color: var(--ink-2);
-  line-height: 1.55;
-}
-.support .btn { margin-top: 14px; }
-
 .btn[data-variant="primary"] {
   background: var(--accent);
   border-color: var(--accent);
@@ -1308,17 +1342,6 @@ a.btn { text-decoration: none; }
   line-height: 1.45;
   margin-bottom: 5px;
 }
-/* Settings that come in a desktop and a mobile pair name the screen on its
-   own line above the thing it sets. Two short lines beat one long one here:
-   the pair sits in a two-column row, and "Cards per row, desktop" wrapped
-   anyway — in the middle of the phrase rather than between its two halves.
-   Reading down a column now gives Desktop, Desktop and Mobile, Mobile, which
-   is the comparison being made.
-
-   One label element, not two, so the screen name is part of what the control
-   is called rather than a stray word beside it: a screen reader announces
-   "Desktop Font size" and the whole thing stays one hit target. */
-.field > label .scope { display: block; color: var(--ink-2); }
 .field input, .field select, .field textarea {
   width: 100%;
   min-height: calc(42px * var(--ui-scale));
@@ -2151,6 +2174,227 @@ a.btn { text-decoration: none; }
 .sheet .inner > .sheetfoot > .btnrow { margin-top: 0; }
 .sheet .inner > .sheetfoot > .pauserow { border-top: 0; }
 
+/* A routine's sheet opens as its row did: the same ring, icon and words. No
+   bar behind them and no capitals under them, so it reads as one page about
+   one thing rather than as a form with a title. */
+.sheet[data-kind="routine"] > header {
+  gap: 12px;
+  padding: 14px 10px 10px 16px;
+  background: none;
+  border-bottom: 0;
+}
+.headtext { flex: 1 1 auto; min-width: 0; }
+/* The name is the one thing here that must not be cut: it wraps. */
+.sheet > header .headtext h2 {
+  font-size: calc(17px * var(--ui-scale));
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.headtext .sub {
+  margin-top: 1px;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+.headtext .sub b { font-weight: 600; color: var(--ink-2); }
+.headtext .sub[data-tone="overdue"] b { color: var(--rust); }
+.headtext .sub[data-tone="due"] b { color: var(--brass); }
+
+.sheet[data-kind="routine"] .field > label {
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.sheet[data-kind="routine"] .field { margin-top: 14px; }
+
+/* Facts about one thing, a line to each, all in the one face. */
+.facts { margin: 0; }
+.facts > div {
+  display: grid;
+  grid-template-columns: calc(112px * var(--ui-scale)) minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: calc(10px * var(--ui-scale)) 14px;
+  font-size: calc(14px * var(--ui-scale));
+  line-height: 1.35;
+}
+.facts > div + div { border-top: 1px solid var(--line); }
+.facts dt { color: var(--ink-3); }
+.facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* A supply this is about to use up, and how many. */
+.useline { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.useline .body { flex: 1 1 auto; min-width: 0; }
+.useline .title { font-size: calc(14px * var(--ui-scale)); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.useline .sub { margin-top: 1px; font-size: calc(12px * var(--ui-scale)); line-height: 1.35; color: var(--ink-3); }
+
+/* ---------- counter ---------- */
+
+.counter {
+  flex: none;
+  display: flex;
+  height: calc(42px * var(--ui-scale));
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+.counter button {
+  width: calc(42px * var(--ui-scale));
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;   /* quick taps are taps, not a zoom */
+}
+.counter button:hover { background: var(--surface-3); color: var(--ink); }
+.counter input {
+  width: calc(44px * var(--ui-scale));
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, calc(15px * var(--ui-scale)));   /* under 16, iOS zooms the page */
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* The browser's own little arrows, which the buttons replace. */
+.counter input::-webkit-inner-spin-button,
+.counter input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.counter button:focus-visible,
+.counter input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- settings ---------- */
+
+.settings { container-type: inline-size; }
+.settings h1 {
+  margin: 8px 2px 0;
+  font-size: calc(22px * var(--ui-scale));
+  font-weight: 700;
+  line-height: 1.25;
+}
+/* Asked of the panel, not the window: with Home Assistant's sidebar open the
+   two are a good way apart. */
+@container (min-width: 700px) {
+  .setcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+}
+.setgroup h2 {
+  margin: 20px 2px 8px;
+  font-size: calc(14.5px * var(--ui-scale));
+  font-weight: 700;
+  line-height: 1.3;
+}
+.setrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: calc(48px * var(--ui-scale));
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The rule starts where the words do, so a card reads as one list. */
+.setrow + .setrow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+.setrow.pick, label.setrow { cursor: pointer; }
+.setrow.pick:hover, label.setrow:hover { background: var(--surface-2); }
+/* Never narrower than its longest word. Where the two do not fit on a line,
+   at the largest text on a small phone, the value wraps beside the name
+   rather than running into it. */
+.setrow > label { flex: 1 1 auto; min-width: min-content; }
+.settext { display: block; flex: 1 1 auto; min-width: 0; }
+.setname { display: block; font-size: calc(14.5px * var(--ui-scale)); font-weight: 500; line-height: 1.3; }
+.setsub { display: block; margin-top: 1px; font-size: calc(12px * var(--ui-scale)); line-height: 1.35; color: var(--ink-3); }
+.setvalue {
+  flex: 0 1 auto;
+  text-align: right;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(14.5px * var(--ui-scale));
+  color: var(--ink-3);
+}
+/* See-through, over the whole row. 16px for iOS, which zooms the page for
+   anything smaller whether or not it can be seen. */
+.setrow select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+}
+.setrow:has(select:focus-visible), button.setrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: calc(46px * var(--ui-scale));
+  height: calc(28px * var(--ui-scale));
+  margin: 0;
+  border-radius: 999px;
+  background: var(--ink-3);
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: calc(3px * var(--ui-scale));
+  left: calc(3px * var(--ui-scale));
+  width: calc(22px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.18s ease;
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::before { transform: translateX(calc(18px * var(--ui-scale))); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Prose in a card. Not .note, which is pre-wrap for text somebody typed and
+   would keep this block's own source indentation. */
+.setbody { padding: 14px; }
+.setbody p { margin: 0; font-size: calc(14px * var(--ui-scale)); line-height: 1.5; }
+.setbody p.quiet { margin-top: 2px; color: var(--ink-2); }
+
 /* ---------- toast ---------- */
 
 /* Fixed, not absolute. Absolute made the overlay the size of the panel, and
@@ -2331,9 +2575,7 @@ a.btn { text-decoration: none; }
 }
 
 @media (min-width: 760px) {
-  :host { --header-h: calc(56px * var(--ui-scale)); }
-  /* Taller, not wider: --tab-pad stays put so the alignment holds, and the
-     extra room on a desktop goes into height instead. */
+  /* Taller, not wider: the extra room on a desktop goes into height. */
   .tab { min-height: calc(48px * var(--ui-scale)); }
   .sheet { border-radius: 18px; max-height: 88vh; max-height: 88dvh; }
   .scrim { align-items: center; }

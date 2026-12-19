@@ -7,6 +7,34 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.16.0
+
+### Changed
+
+- **Settings is easier to read.** One setting to a row, with what it is set to
+  beside it; switches for the ones that are on or off; and buttons for the
+  number of days ahead to warn. The long explanations are gone, and on a
+  desktop there are two columns. Locations, Categories and Species each open
+  on a page of their own, and an equipment list's order and direction are one
+  menu instead of two.
+- **A routine opens looking like its row:** the same ring and icon, with how
+  late it is and how often it runs beside its name. The facts are a plain
+  list, and supplies have buttons for how many were used and say how many are
+  on hand. Edit, Snooze, Mark done and Pause are as they were.
+- **Routines say more, and cut off less.** Each row in a list has the icon of
+  the equipment or animal it is for inside its ring, and a line each for its
+  name, what it is for, and when it is due and where. The location no longer
+  gets cut off by a long equipment name.
+- A late routine says so: "35 days overdue" rather than "1 month ago".
+- The done button on a row is larger. Cards are as they were.
+- **The header lines up with Home Assistant's.** The line that was under the
+  tabs is now under the Elmer title, at the same height as the one under the
+  sidebar's, so it runs straight across. It stays level whatever text size
+  Elmer is set to.
+- **The tabs are pills, on the page rather than in the header.** The one you
+  are on is filled instead of underlined. They still stay put while the list
+  scrolls, and the list fades out beneath them.
+
 ## 1.14.0
 
 ### Added

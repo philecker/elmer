@@ -18,7 +18,7 @@ import {
   esc, html, raw, titleCase, uid, todayIso, intervalText, addDays, formatDay, CATEGORIES, cleanData,
 } from './util.js';
 import {
-  routinesView, equipmentView, equipmentDetail, partsView, partDetail, historyView, settingsView,
+  routinesView, equipmentView, equipmentDetail, partsView, partDetail, historyView, settingsView, listDetail, routineHead, usesText,
   equipmentForm, routineForm, partForm, logForm, logDetail, importForm,
   animalsView, animalDetail, animalForm, animalsOffSheet, isAnimal, sexOptions, LIVESTOCK,
   LISTS, SPECIES, builtInFor, animalIcon, weightUnitOf, weightField, parseWeight,
@@ -243,8 +243,7 @@ function clampInt(value, low, high, fallback) {
  *
  * `now` is for the ones that change how the panel is drawn rather than what
  * it says — a theme or a size or a column count — and so should land before
- * the save comes back. `key` takes the element because one control writes a
- * different key depending on which list it belongs to.
+ * the save comes back. A switch hands its value over as '1' or '0'.
  */
 const SETTING_CONTROLS = {
   'set-theme': { key: () => 'theme', value: (v) => v, now: 'theme' },
@@ -253,13 +252,6 @@ const SETTING_CONTROLS = {
   'set-width': { key: () => 'contentWidth', value: (v) => v, now: 'screen' },
   'set-cards': { key: () => 'cardsWide', value: (v) => clampInt(v, 2, 4, 3), now: 'screen' },
   'set-cards-narrow': { key: () => 'cardsNarrow', value: (v) => clampInt(v, 1, 3, 2), now: 'screen' },
-  // Equipment is the only list with a choice of order; both have a direction,
-  // and which direction key depends on the list the control sits in.
-  'set-sort': { key: () => 'sortEquipment', value: (v) => v },
-  'set-sort-dir': {
-    key: (el) => (el.dataset.tab === 'parts' ? 'sortPartsDir' : 'sortEquipmentDir'),
-    value: (v) => v,
-  },
   'set-badge': { key: () => 'badgeOverdue', value: (v) => v === '1' },
   'set-locations': { key: () => 'showLocations', value: (v) => v === '1' },
   'set-history-cost': { key: () => 'showHistoryCost', value: (v) => v === '1' },
@@ -293,6 +285,7 @@ class ElmerPanel extends HTMLElement {
     this._pendingIcon = null;
     this._scrollTops = {};
     this._panelBox = null;
+    this._soonTimer = null;
 
     this._onClick = this._onClick.bind(this);
     this._onKeydown = this._onKeydown.bind(this);
@@ -431,6 +424,7 @@ class ElmerPanel extends HTMLElement {
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('location-changed', this._onLocation);
     if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._saveSoon();
     this._unsubscribe();
   }
 
@@ -684,6 +678,9 @@ class ElmerPanel extends HTMLElement {
     const caret = focused && focused.dataset && focused.dataset.act === 'search'
       ? { start: focused.selectionStart, end: focused.selectionEnd }
       : null;
+    // A setting saved from the keyboard repaints the screen it is on. Without
+    // this the focus would drop to the top of the page after every one.
+    const held = focused && this._mount.contains(focused) ? focused.id : '';
 
     if (this.error) {
       this._mount.innerHTML = html`<div class="center">
@@ -714,6 +711,7 @@ class ElmerPanel extends HTMLElement {
     const next = this.shadowRoot.querySelector('.scroll');
     if (next) next.scrollTop = this._scrollTops[this._scrollKey()] || 0;
 
+    if (held) this.shadowRoot.getElementById(held)?.focus({ preventScroll: true });
     if (caret) {
       const box = this.shadowRoot.querySelector('[data-act="search"]');
       if (box) {
@@ -833,6 +831,7 @@ class ElmerPanel extends HTMLElement {
     if (this.detail.kind === 'equipment') return equipmentDetail(state, this.detail.id);
     if (this.detail.kind === 'part') return partDetail(state, this.detail.id);
     if (this.detail.kind === 'animal') return animalDetail(state, this.detail.id);
+    if (this.detail.kind === 'list') return listDetail(state, this.detail.id);
     return '<div class="center">—</div>';
   }
 
@@ -881,15 +880,15 @@ class ElmerPanel extends HTMLElement {
       if (existing) existing.remove();
       if (this.sheet) {
         this._measurePanel();
-        const { title, body } = this._sheetContent(state);
+        const { title, head, body } = this._sheetContent(state);
         // The scrim carries no action of its own. It used to close the sheet,
         // which on a desktop meant a stray click beside a form threw away
         // everything typed into it with no warning and no way back. The X,
         // Cancel and Escape are the ways out; the backdrop only dims.
         this._layer.insertAdjacentHTML('afterbegin', html`<div class="scrim">
-          <div class="sheet" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
+          <div class="sheet" data-kind="${this.sheet.kind}" role="dialog" aria-modal="true" aria-label="${title}" tabindex="-1">
             <header>
-              <h2>${title}</h2>
+              ${raw(head || html`<h2>${title}</h2>`)}
               <button class="iconbtn" data-act="close" aria-label="Close">${raw(icon('x', 19))}</button>
             </header>
             <div class="inner">${raw(body)}</div>
@@ -947,7 +946,11 @@ class ElmerPanel extends HTMLElement {
       }
       case 'routine': {
         const task = state.tasks.find((t) => t.id === s.id);
-        return { title: task ? task.name : 'Routine', body: logForm(state, s.id) };
+        return {
+          title: task ? task.name : 'Routine',
+          head: task ? routineHead(state, task) : '',
+          body: logForm(state, s.id),
+        };
       }
       case 'log':
         return { title: 'History entry', body: logDetail(state, s.id) };
@@ -1096,6 +1099,9 @@ class ElmerPanel extends HTMLElement {
 
     const el = ev.target.closest && ev.target.closest('[data-act]');
     if (!el) return;
+    // Fields act when they change, not when they are clicked, and a switch
+    // has to be let have its click or it never moves.
+    if (el.matches('input, select')) return;
     ev.preventDefault();
     ev.stopPropagation();
     this._act(el.dataset.act, el);
@@ -1115,6 +1121,12 @@ class ElmerPanel extends HTMLElement {
     const typed = ev.composedPath()[0];
     if (typed && typed.name === 'speciesNew' && typed.closest && typed.closest('.sheet')) {
       this._speciesChanged(typed.value, typed);
+    }
+    // How many of a supply a routine is about to use, as it is changed.
+    const line = typed && typed.closest && typed.closest('.useline');
+    if (line) {
+      const says = line.querySelector('[data-onhand]');
+      says.textContent = usesText(parseInt(typed.value, 10) || 0, Number(says.dataset.onhand));
     }
     const el = ev.target.closest && ev.target.closest('[data-act="search"]');
     if (!el) return;
@@ -1139,14 +1151,14 @@ class ElmerPanel extends HTMLElement {
     }
 
     if (act === 'set-animals') {
-      if (el.value === '1') {
+      if (el.checked) {
         this._apply([{ kind: 'settings.put', payload: { showAnimals: true } }]);
         return;
       }
       if ((this.data.equipment || []).some(isAnimal)) {
-        // Nothing changes until the warning is answered, so the menu goes
-        // back to On; Cancel then leaves it exactly as it was.
-        el.value = '1';
+        // Nothing changes until the warning is answered, so the switch goes
+        // back to on; Cancel then leaves it exactly as it was.
+        el.checked = true;
         this._openSheet({ kind: 'animals-off' });
         return;
       }
@@ -1154,10 +1166,22 @@ class ElmerPanel extends HTMLElement {
       return;
     }
 
+    // The field and the direction are two settings behind one menu.
+    if (act === 'set-order') {
+      const [field, dir] = el.value.split(':');
+      this._apply([{
+        kind: 'settings.put',
+        payload: el.dataset.tab === 'parts'
+          ? { sortPartsDir: dir }
+          : { sortEquipment: field, sortEquipmentDir: dir },
+      }]);
+      return;
+    }
+
     const control = SETTING_CONTROLS[act];
     if (control) {
       const key = control.key(el);
-      const value = control.value(el.value);
+      const value = control.value(el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
       this._apply([{ kind: 'settings.put', payload: { [key]: value } }]);
       // Some of these are visible the moment the menu closes, so the setting
       // is written locally and applied now rather than after the round trip.
@@ -1201,6 +1225,35 @@ class ElmerPanel extends HTMLElement {
     }
   }
 
+  /**
+   * The buttons either side of a count. They work the field between them, and
+   * it is the field that means something: on a form it is read when the form
+   * is saved, and in Settings it is the setting.
+   */
+  _step(el) {
+    const input = el.parentElement.querySelector('input');
+    const next = clampInt(input.value, 0, Number(input.max), 0) + Number(el.dataset.delta);
+    input.value = String(Math.max(0, Math.min(Number(input.max), next)));
+    if (input.dataset.act === 'set-soon') {
+      // Saved once the tapping stops. Each save comes back as a fresh copy of
+      // everything, and one landing between two taps would undo the second.
+      this._soon = Number(input.value);
+      this.data.settings.dueSoonDays = this._soon;
+      if (this._soonTimer) clearTimeout(this._soonTimer);
+      this._soonTimer = setTimeout(() => this._saveSoon(), 450);
+      return;
+    }
+    input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  }
+
+  /** Save the warning days if a tap is still waiting to be. */
+  _saveSoon() {
+    if (!this._soonTimer) return;
+    clearTimeout(this._soonTimer);
+    this._soonTimer = null;
+    this._apply([{ kind: 'settings.put', payload: { dueSoonDays: this._soon } }]);
+  }
+
   _act(act, el) {
     const id = el.dataset.id;
     switch (act) {
@@ -1211,6 +1264,13 @@ class ElmerPanel extends HTMLElement {
         this.tab = el.dataset.value;
         this.detail = null;
         this._render();
+        return;
+      case 'open-list':
+        this.detail = { kind: 'list', id };
+        this._render();
+        return;
+      case 'step':
+        this._step(el);
         return;
       case 'back':
         this.detail = null;

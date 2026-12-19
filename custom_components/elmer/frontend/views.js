@@ -12,7 +12,7 @@
 
 import { icon, hasIcon, EQUIPMENT_ICONS, ANIMAL_ICONS } from './icons.js';
 import {
-  esc, html, raw, meter, relative, formatDay, categoryLabel, CATEGORIES,
+  esc, html, raw, meter, dueText, relative, formatDay, categoryLabel, CATEGORIES,
   INTERVAL_UNITS, intervalText, scheduleText, monthsText, MONTHS_LONG,
   scheduleKind, CLOCK_LABELS, dayOfMonth, costText, monthSpend,
   safeHref, asLink, linkLabel, daysBetween, MONTHS,
@@ -151,11 +151,14 @@ export function groupByLocation(items, { grouped = true, locationOf = (x) => x &
     .map(([key, group]) => [key === UNPLACED ? UNPLACED_LABEL : key, group]);
 }
 
+/** The icon a piece of equipment shows: one picked for it, or its category's. */
+function equipmentIcon(eq) {
+  if (eq && eq.icon && hasIcon(eq.icon)) return eq.icon;
+  return eq && eq.category && hasIcon(eq.category) ? eq.category : 'other';
+}
+
 function equipmentGlyph(eq, size = 19) {
-  const name = eq && eq.icon && hasIcon(eq.icon)
-    ? eq.icon
-    : (eq && eq.category && hasIcon(eq.category) ? eq.category : 'other');
-  return `<div class="glyph">${icon(name, size)}</div>`;
+  return `<div class="glyph">${icon(equipmentIcon(eq), size)}</div>`;
 }
 
 /** Equipment name and location, as one subtitle line. */
@@ -168,32 +171,45 @@ function whereLine(eq, showLocations) {
 
 /* --------------------------------------------------------------- routines -- */
 
+/** What a routine's ring goes around: the icon of whatever it is for. */
+function routineIcon(owner) {
+  if (!owner) return 'today';      // a routine on its own
+  if (isAnimal(owner)) return animalIcon(owner);
+  return equipmentIcon(owner);
+}
+
+/**
+ * A routine in a list: its name, what it is for, and when, a line to each.
+ *
+ * What it is for used to share the last line with when it is due and where it
+ * is, and on a phone the three did not fit: "Furnace / Air Conditioner" took
+ * the line and the location was cut off.
+ */
 export function routineRow(row, state, opts = {}) {
   const t = row.task;
   const st = row.state;
   const eq = row.equipment;
   // Inside a piece of equipment, naming it on every row says nothing — the
-  // interval is what you actually want there.
+  // interval is what you actually want there, and the row is a line shorter.
+  const name = opts.hideEquipment || !eq ? '' : eq.name;
   const where = opts.hideEquipment
     ? scheduleText(t)
-    : whereLine(eq, state.settings.showLocations);
+    : (eq && state.settings.showLocations && eq.location) || '';
   const tone = st.status === 'overdue' || st.status === 'due' ? st.status : '';
   const busy = opts.busy ? ' data-busy="1"' : '';
   const off = st.status === 'paused';
   // Snoozed is a new due date, so the row counts down to it like any other
-  // — "Due in 3 days", in the due-soon colour once it is inside the window —
-  // and says Snoozed beside it, so it is plain why the date moved.
-  const snoozed = Boolean(st.snoozedUntil);
-  const lead = off ? 'Paused' : relative(st.daysLeft);
-  // Snoozed takes the place of where it is: the equipment name and the word
-  // both wanted room this row does not have on a phone, and the snooze is
-  // the part that explains the date. The sheet has the rest.
-  const context = snoozed ? 'Snoozed' : where;
+  // — "In 3 days", in the due-soon colour once it is inside the window — and
+  // says Snoozed beside it, so it is plain why the date moved. It comes before
+  // where the thing is, so that on a narrow screen it is the last to be cut.
+  const lead = off ? 'Paused' : dueText(st.daysLeft);
+  const context = [st.snoozedUntil ? 'Snoozed' : '', where].filter(Boolean).join(' · ');
 
-  return html`<div class="row" data-act="routine" data-id="${t.id}" role="button" tabindex="0"${raw(off ? ' data-paused="1"' : '')}>
-    ${raw(meter(st))}
+  return html`<div class="row routine"${raw(opts.hideEquipment ? ' data-short' : '')} data-act="routine" data-id="${t.id}" role="button" tabindex="0"${raw(off ? ' data-paused="1"' : '')}>
+    ${raw(meter(st, icon(routineIcon(eq), 21)))}
     <div class="body">
       <div class="title">${t.name}</div>
+      ${raw(name ? `<div class="sub for"><span class="txt">${esc(name)}</span></div>` : '')}
       <div class="sub"${raw(tone ? ` data-tone="${esc(tone)}"` : '')}>
         <b>${lead}</b>
         ${raw(context ? `<span class="dot">·</span><span class="txt">${esc(context)}</span>` : '')}
@@ -1193,254 +1209,234 @@ export function groupForm(state, kind, value) {
 }
 
 /**
- * A labelled menu in Settings.
- *
- * Every control there is the same four things — a label, a menu, the option
- * that is currently set, and sometimes a line explaining it — written out
- * eight times with the words changed. `scope` puts the screen it applies to
- * on a line of its own above the label; `tab` is for the pair of controls
- * that are told apart by the list they belong to rather than by their action.
+ * A labelled menu on a form. Either it is read by name when the form is
+ * saved, or it has an action and reworks the form as it changes; neither
+ * wants the other's attribute.
  *
  * Options are [value, label]; the value is compared as a string so a count
- * can be passed as a number and a yes/no as "1" and "0".
+ * can be passed as a number.
  */
-function selectField({ id, act, label, scope, hint, tab, options, value, name }) {
-  // Two sorts of menu share this. A settings one acts the moment it changes
-  // and is found by data-act; a form one is read when the form is saved and
-  // is found by name. Neither wants the other's attribute: an empty data-act
-  // would be picked up by the delegated click handler as an action of its
-  // own, and a name on a settings menu would put it into every form read.
+function selectField({ id, act, label, hint, options, value, name }) {
   return html`<div class="field">
-    <label for="${id}">${raw(scope ? `<span class="scope">${esc(scope)}</span>` : '')}${label}</label>
-    <select id="${id}"${raw(act ? ` data-act="${esc(act)}"` : '')}${raw(name ? ` name="${esc(name)}"` : '')}${raw(tab ? ` data-tab="${esc(tab)}"` : '')}>
+    <label for="${id}">${label}</label>
+    <select id="${id}"${raw(act ? ` data-act="${esc(act)}"` : '')}${raw(name ? ` name="${esc(name)}"` : '')}>
       ${options.map(([v, l]) => html`<option value="${v}"${raw(String(value) === String(v) ? ' selected' : '')}>${l}</option>`)}
     </select>
     ${raw(hint ? `<div class="hint">${esc(hint)}</div>` : '')}
   </div>`;
 }
 
-/**
- * One list's order: the field, and which way round it runs.
+/* --------------------------------------------------------------- settings --
  *
- * The direction menu is named after the field rather than reading "Ascending"
- * — "Oldest first" is the same instruction said in the words of the thing
- * being sorted, and it changes under you when you change the field above it.
+ * One setting to a row: its name, a few words under it where the name is not
+ * enough, and what it is set to at the right. Every row is a real control
+ * laid out this way rather than a drawing of one, so a menu is the platform's
+ * own menu and a switch is a checkbox.
  */
-function sortRow(s, tab, label) {
-  const fields = SORT_FIELDS[tab];
-  const dirKey = tab === 'parts' ? 'sortPartsDir' : 'sortEquipmentDir';
-  const chosen = tab === 'parts' ? 'name' : s.sortEquipment;
-  const [, , kind] = sortField(tab, chosen);
-  const direction = (dirLabel) => selectField({
-    id: `sortdir-${tab}`,
-    act: 'set-sort-dir',
-    tab,
-    label: dirLabel,
-    options: sortDirections(kind),
-    value: s[dirKey] || 'asc',
-  });
 
-  // Parts have one order, so they get one menu under their own name rather
-  // than a menu of one beside it.
-  if (fields.length < 2) return direction(label);
+function setText(label, sub) {
+  return `<span class="settext"><span class="setname">${esc(label)}</span>${
+    sub ? `<span class="setsub">${esc(sub)}</span>` : ''}</span>`;
+}
 
-  return html`<div class="two">
-    ${raw(selectField({
-    id: `sort-${tab}`,
-    act: 'set-sort',
-    tab,
-    label,
-    options: fields.map(([v, l]) => [v, l]),
-    value: chosen,
-  }))}
-    ${raw(direction('Order'))}
+/**
+ * A setting chosen from a list.
+ *
+ * The select is the whole row, see-through and on top of it, so anywhere on
+ * the row opens the platform's own menu. What is drawn under it is the value
+ * as text, which lets a long one take the room the name is not using.
+ */
+function menuRow({ id, act, tab, label, sub, options, value }) {
+  const now = options.find(([v]) => String(v) === String(value)) || options[0];
+  return html`<div class="setrow pick">
+    <label for="${id}">${raw(setText(label, sub))}</label>
+    <span class="setvalue" aria-hidden="true"><span>${now[1]}</span>${raw(icon('chevron', 16))}</span>
+    <select id="${id}" data-act="${act}"${raw(tab ? ` data-tab="${esc(tab)}"` : '')}>
+      ${options.map(([v, l]) => html`<option value="${v}"${raw(v === now[0] ? ' selected' : '')}>${l}</option>`)}
+    </select>
   </div>`;
+}
+
+/** A setting that is on or off. */
+function switchRow({ id, act, label, sub, on }) {
+  return html`<label class="setrow" for="${id}">
+    ${raw(setText(label, sub))}
+    <input class="switch" id="${id}" type="checkbox" role="switch" data-act="${act}"${raw(on ? ' checked' : '')}>
+  </label>`;
+}
+
+/** A row that opens one of the lists, and says how long it is. */
+function listRow(state, kind) {
+  return html`<button class="setrow pick" data-act="open-list" data-id="${kind}">
+    ${raw(setText(LIST_NAMES[kind]))}
+    <span class="setvalue">${groupsInUse(state, kind).length}${raw(icon('chevron', 16))}</span>
+  </button>`;
+}
+
+const LIST_NAMES = { location: 'Locations', category: 'Categories', species: 'Species' };
+const LIST_EMPTY = {
+  location: 'No locations yet. They appear here once something has one.',
+  category: 'No categories yet. They appear here once a piece of equipment has one.',
+  species: 'No species yet. They appear here once an animal has one.',
+};
+
+/** One of the lists you build by using it, on a page of its own. */
+export function listDetail(state, kind) {
+  return html`<div class="scroll"><div class="pad">
+    ${raw(crumb('Settings', LIST_NAMES[kind]))}
+    ${raw(groupCard(state, kind, LIST_EMPTY[kind]))}
+  </div></div>`;
+}
+
+/**
+ * A count with a button either side of it. The number is a field as well, so
+ * a big change can be typed rather than tapped out.
+ */
+function counter({ name, act, id, value, max, label }) {
+  const step = (by, glyph, what) => `<button type="button" data-act="step" data-delta="${by}"${
+    id ? ` id="${esc(`${id}${by < 0 ? '-less' : '-more'}`)}"` : ''}
+    aria-label="${esc(`${what}, ${label}`)}">${icon(glyph, 16)}</button>`;
+  return `<div class="counter">${step(-1, 'minus', 'One fewer')}<input type="number" inputmode="numeric"
+    min="0" max="${max}" value="${esc(value)}" aria-label="${esc(label)}"${id ? ` id="${esc(id)}"` : ''}${
+    name ? ` name="${esc(name)}"` : ''}${act ? ` data-act="${esc(act)}"` : ''}>${step(1, 'plus', 'One more')}</div>`;
+}
+
+/**
+ * A list's order as one menu: the field and the direction together, since
+ * neither says anything without the other. A list with only one field to sort
+ * by does not name it.
+ */
+function orderOptions(tab) {
+  const fields = SORT_FIELDS[tab];
+  const names = { name: 'Name', date: 'Date' };
+  return fields.flatMap(([field, , kind]) => sortDirections(kind).map(([dir, label]) => [
+    `${field}:${dir}`,
+    fields.length < 2 ? label
+      : `${names[field]}, ${kind === 'date' ? label.toLowerCase() : label}`,
+  ]));
+}
+
+/** "5 pieces of equipment, 4 animals, 22 routines and 10 history entries" */
+function holdings(state) {
+  const counts = state.computed.counts;
+  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const bits = [
+    n(counts.equipment, 'piece of equipment', 'pieces of equipment'),
+    counts.animals ? n(counts.animals, 'animal', 'animals') : '',
+    n(state.tasks.length, 'routine', 'routines'),
+    n(state.supplies.length, 'supply', 'supplies'),
+    n(state.log.length, 'history entry', 'history entries'),
+  ].filter(Boolean);
+  return `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}`;
 }
 
 export function settingsView(state) {
   const s = state.settings;
-  const themes = [['system', 'Follow Home Assistant'], ['light', 'Light'], ['dark', 'Dark']];
   const SIZES = [['small', 'Smaller'], ['default', 'Default'], ['large', 'Large'], ['larger', 'Larger']];
-  const counts = state.computed.counts;
+  const group = (title, rows) => `<section class="setgroup"><h2>${esc(title)}</h2>
+    <div class="card">${rows.filter(Boolean).join('')}</div></section>`;
+  const byDate = s.sortEquipment === 'date';
 
-  return html`<div class="scroll"><div class="pad">
-    <div class="label">Appearance</div>
-    <div class="card"><div style="padding:4px 12px 14px">
-      ${raw(selectField({
-    id: 'theme',
-    act: 'set-theme',
-    label: 'Theme',
-    options: themes,
-    value: s.theme,
-    hint: 'Following Home Assistant means Elmer turns dark when the rest of your dashboard does.',
-  }))}
-    <!-- One size per reading distance. Both are editable from either kind of
-         screen, so the phone can be fixed from the sofa without going and
-         finding the phone. -->
-    <div class="two">
-      ${raw(selectField({
-    id: 'textsize',
-    act: 'set-text',
-    scope: 'Desktop',
-    label: 'Font size',
-    options: SIZES,
-    value: s.textSize || 'default',
-  }))}
-      ${raw(selectField({
-    id: 'textsize-n',
-    act: 'set-text-narrow',
-    scope: 'Mobile',
-    label: 'Font size',
-    options: SIZES,
-    value: s.textSizeNarrow || s.textSize || 'default',
-  }))}
-    </div>
-      <div class="field">
-        <div class="hint">Type and icons are already a little larger on a narrow screen than on a wide one, since a phone is held further away. These shift each further. Which applies follows the width of the window, so a desktop browser dragged narrow reads as a phone.</div>
-      </div>
-      <!-- Split the same way and for the same reason: four across a phone
-           leaves each card narrower than the name on it. -->
-      <div class="two">
-        ${raw(selectField({
-    id: 'cards',
-    act: 'set-cards',
-    scope: 'Desktop',
-    label: 'Cards per row',
-    options: [[2, '2'], [3, '3'], [4, '4']],
-    value: s.cardsWide || 3,
-  }))}
-        ${raw(selectField({
-    id: 'cards-n',
-    act: 'set-cards-narrow',
-    scope: 'Mobile',
-    label: 'Cards per row',
-    options: [[1, '1'], [2, '2'], [3, '3']],
-    value: s.cardsNarrow || 2,
-  }))}
-      </div>
-      <div class="field">
-        <div class="hint">Only the card view uses these; the list view is one row deep whatever happens. The top of each range is tight: three across a phone leaves about 114px a card, and four on a desktop about 190px unless the content width below is turned up.</div>
-      </div>
-      ${raw(selectField({
-    id: 'width',
-    act: 'set-width',
-    label: 'Content width',
-    options: [['default', 'Default'], ['wide', 'Wide'], ['widest', 'Widest']],
-    value: s.contentWidth || 'default',
-    hint: 'How far the content spreads on a desktop. A phone is already narrower than the narrowest of these, so it changes nothing there. Wider fits more across but makes a list row a longer way for the eye to travel back.',
-  }))}
-      <!-- Named for where the badge actually appears. Home Assistant gives a
-           custom panel's own sidebar row no badge, so this is the nearest
-           thing and it lands on the Notifications row. -->
-      ${raw(selectField({
-    id: 'badge',
-    act: 'set-badge',
-    label: 'Badge the sidebar when overdue',
-    options: [['0', 'No'], ['1', 'Yes, as a notification']],
-    value: s.badgeOverdue ? '1' : '0',
-    hint: "Keeps one notification listing what is overdue, which puts a count on Home Assistant's Notifications row. It is replaced as things change and cleared when nothing is overdue. Paused routines are never in it.",
-  }))}
-      ${raw(selectField({
-    id: 'histcost',
-    act: 'set-history-cost',
-    label: 'Show costs in history',
-    options: [['1', 'Yes'], ['0', 'No']],
-    value: s.showHistoryCost === false ? '0' : '1',
-    hint: 'What each service cost, in a column down the right of the history, with a total on each month. Turning it off hides both; nothing you have typed is lost.',
-  }))}
-      ${raw(selectField({
-    id: 'calcompleted',
-    act: 'set-calendar-completed',
-    label: 'Show completed on calendar',
-    options: [['1', 'Yes'], ['0', 'No, only what is due']],
-    value: s.calendarCompleted === false ? '0' : '1',
-    hint: "Elmer has a calendar of its own on Home Assistant's Calendar page. Finished routines and log entries are on it with a check mark, on the day they were done, beside what is still due.",
-  }))}
-      ${raw(selectField({
-    id: 'locs',
-    act: 'set-locations',
-    label: 'Show locations',
-    options: [['1', 'Yes, group by location'], ['0', 'No, one flat list']],
-    value: s.showLocations ? '1' : '0',
-  }))}
-      ${raw(selectField({
-    id: 'animals',
-    act: 'set-animals',
-    label: 'Animals',
-    options: [['0', 'Off'], ['1', 'On, show the Animals tab']],
-    value: s.showAnimals ? '1' : '0',
-    hint: 'Adds an Animals tab for pets and livestock: their details, their age and next birthday, and routines such as vet visits, flea treatment and the farrier. Turning it off deletes every animal and its routines, and Elmer asks before it does. Their service history is kept.',
-  }))}
-${raw(s.showAnimals ? selectField({
-    id: 'weightunit',
-    act: 'set-weight-unit',
-    label: 'Weigh animals in',
-    options: [['lb', 'Pounds (lbs)'], ['kg', 'Kilograms (kg)']],
-    value: state.weightUnit,
-    hint: 'How a weight is shown and typed. Weights already entered are converted, not lost, so you can change this whenever you like. Until you choose, Elmer follows Home Assistant\'s unit system.',
-  }) : '')}
-    </div></div>
-
-    <!-- One per list rather than one for both: equipment has dates to sort by
-         and parts have none, so a shared menu would have to offer the parts
-         list an order it cannot actually produce. -->
-    <div class="label">Sorting</div>
-    <div class="card"><div style="padding:4px 12px 14px">
-      ${raw(sortRow(s, 'equipment', 'Equipment'))}
-      ${raw(sortRow(s, 'parts', 'Supplies'))}
-      <div class="field">
-        <div class="hint">Chronological equipment goes by its installed date, or by the purchased date when there is no installed one. Lists grouped by location are sorted inside each group, so a room is ordered against itself; rooms stay alphabetical with Unassigned last. Anything with no date goes to the bottom either way round.</div>
-      </div>
-    </div></div>
-
-    <!-- One list, for equipment, animals and supplies alike: each row says
-         what it holds, and a rename reaches all of it. -->
-    <div class="label">Locations</div>
-    ${raw(groupCard(state, 'location', 'No locations yet. They appear here once something has one.'))}
-
-    <div class="label">Categories</div>
-    ${raw(groupCard(state, 'category', 'No categories yet. They appear here once a piece of equipment has one.'))}
-${raw(state.settings.showAnimals ? html`
-    <div class="label">Species</div>
-    ${raw(groupCard(state, 'species', 'No species yet. They appear here once an animal has one.'))}` : '')}
-
-    <div class="label">Scheduling</div>
-    <div class="card"><div style="padding:4px 12px 14px">
-      <div class="field">
-        <label for="soon">Warn this many days ahead</label>
-        <input id="soon" type="number" inputmode="numeric" min="0" max="365"
-          value="${s.dueSoonDays}" data-act="set-soon">
-        <div class="hint">Anything due within this many days counts as due soon. The sensors use the same number, so an automation and the panel always agree.</div>
-      </div>
-    </div></div>
-
-    <div class="label">Where your data lives</div>
-    <div class="card"><div class="note">Elmer keeps everything in Home Assistant's own storage, so it is included in your Home Assistant backups and restored with them — you do not need a separate backup for Elmer.
-
-The same import and export below are available as the elmer.import_json and elmer.export_json actions, if you would rather do it from an automation or a script.</div></div>
-
-    <div class="label">Data export</div>
-    <div class="card"><div class="panelbody">
-      <div class="note" style="padding:8px 0 4px">${counts.equipment} ${raw(counts.equipment === 1 ? 'piece' : 'pieces')} of equipment, ${raw(counts.animals ? `${counts.animals} ${counts.animals === 1 ? 'animal' : 'animals'}, ` : '')}${state.tasks.length} ${raw(state.tasks.length === 1 ? 'routine' : 'routines')}, ${state.supplies.length} ${raw(state.supplies.length === 1 ? 'supply' : 'supplies')}, ${state.log.length} history ${raw(state.log.length === 1 ? 'entry' : 'entries')}.</div>
-      <div class="btnrow">
-        <button class="btn" data-act="export">${raw(icon('download', 16))}Export Data</button>
-        <button class="btn" data-act="import">${raw(icon('upload', 16))}Import Data</button>
-      </div>
-      <div class="hint" style="margin-top:10px">Exporting downloads a JSON file you can keep anywhere. Importing one asks whether to merge it into what is here or replace it.</div>
-    </div></div>
-
-    <div class="label">About</div>
-    <div class="card"><dl class="kv">
-      <dt>Version</dt><dd>${state.version}</dd>
-      <dt>Today</dt><dd>${formatDay(state.computed.today, state.computed.today)}</dd>
-    </dl></div>
-
-    <div class="label">Support</div>
-    <div class="card"><div class="support">
-      <p>Elmer is built and maintained by Phil Ecker. It is free and open source, and everything it records stays on your own Home Assistant — no account, no tracking, nothing sent anywhere.</p>
-      <p>If it has saved you a forgotten filter change or two, you are very welcome to buy me a coffee.</p>
-      <a class="btn" data-variant="primary" href="https://buymeacoffee.com/philecker"
-        target="_blank" rel="noopener noreferrer">${raw(icon('link', 16))}Buy me a coffee</a>
+  // Two columns where there is room and one where there is not, in the same
+  // order either way: the second simply follows the first.
+  return html`<div class="scroll"><div class="pad settings">
+    <h1>Settings</h1>
+    <div class="setcols"><div>
+      ${raw(group('Appearance', [
+    menuRow({
+      id: 'theme', act: 'set-theme', label: 'Theme', value: s.theme,
+      options: [['system', 'Follow Home Assistant'], ['light', 'Light'], ['dark', 'Dark']],
+    }),
+    // One of each per reading distance, and both can be set from either
+    // screen, so the phone can be fixed from the desk.
+    menuRow({
+      id: 'textsize-n', act: 'set-text-narrow', label: 'Text size, phone',
+      options: SIZES, value: s.textSizeNarrow || s.textSize || 'default',
+    }),
+    menuRow({
+      id: 'textsize', act: 'set-text', label: 'Text size, desktop',
+      options: SIZES, value: s.textSize || 'default',
+    }),
+    menuRow({
+      id: 'cards-n', act: 'set-cards-narrow', label: 'Cards per row, phone',
+      options: [[1, '1'], [2, '2'], [3, '3']], value: s.cardsNarrow || 2,
+    }),
+    menuRow({
+      id: 'cards', act: 'set-cards', label: 'Cards per row, desktop',
+      options: [[2, '2'], [3, '3'], [4, '4']], value: s.cardsWide || 3,
+    }),
+    menuRow({
+      id: 'width', act: 'set-width', label: 'Content width', sub: 'Desktop only',
+      options: [['default', 'Default'], ['wide', 'Wide'], ['widest', 'Widest']],
+      value: s.contentWidth || 'default',
+    }),
+  ]))}
+      ${raw(group('Home Assistant', [
+    // Named for where the badge actually appears. Home Assistant gives a
+    // custom panel's own sidebar row no badge, so this is the nearest thing
+    // and it lands on the Notifications row.
+    switchRow({
+      id: 'badge', act: 'set-badge', on: s.badgeOverdue,
+      label: 'Badge the sidebar when overdue', sub: 'Adds a count to Notifications',
+    }),
+    switchRow({
+      id: 'calcompleted', act: 'set-calendar-completed', on: s.calendarCompleted !== false,
+      label: 'Show completed on calendar', sub: 'With a check mark, on the day done',
+    }),
+  ]))}
+      ${raw(group('Lists and history', [
+    switchRow({ id: 'locs', act: 'set-locations', label: 'Group by location', on: s.showLocations }),
+    switchRow({
+      id: 'histcost', act: 'set-history-cost', label: 'Show costs in history', on: s.showHistoryCost !== false,
+    }),
+    // One per list rather than one for both: equipment has dates to sort by
+    // and supplies have none.
+    menuRow({
+      id: 'sort-equipment', act: 'set-order', tab: 'equipment', label: 'Sort equipment',
+      sub: byDate ? 'By date installed, or purchased' : '',
+      options: orderOptions('equipment'),
+      value: `${byDate ? 'date' : 'name'}:${s.sortEquipmentDir || 'asc'}`,
+    }),
+    menuRow({
+      id: 'sort-parts', act: 'set-order', tab: 'parts', label: 'Sort supplies',
+      options: orderOptions('parts'), value: `name:${s.sortPartsDir || 'asc'}`,
+    }),
+  ]))}
+    </div><div>
+      ${raw(group('Animals', [
+    switchRow({
+      id: 'animals', act: 'set-animals', label: 'Show the Animals tab', on: s.showAnimals,
+      sub: s.showAnimals ? 'Turning it off deletes them, after asking' : 'For pets and livestock',
+    }),
+    s.showAnimals ? menuRow({
+      id: 'weightunit', act: 'set-weight-unit', label: 'Weigh animals in',
+      options: [['lb', 'Pounds (lbs)'], ['kg', 'Kilograms (kg)']], value: state.weightUnit,
+    }) : '',
+  ]))}
+      ${raw(group('Scheduling', [
+    `<div class="setrow">${setText('Days ahead to warn', 'Counts as due soon; sensors match')}${
+      counter({ id: 'soon', act: 'set-soon', value: s.dueSoonDays, max: 365, label: 'days ahead to warn' })}</div>`,
+  ]))}
+      ${raw(group('Manage', [
+    listRow(state, 'location'),
+    listRow(state, 'category'),
+    s.showAnimals ? listRow(state, 'species') : '',
+  ]))}
+      ${raw(group('Your data', [html`<div class="setbody">
+        <p>${holdings(state)}. Included in your Home Assistant backups.</p>
+        <div class="btnrow">
+          <button class="btn" data-act="export">${raw(icon('download', 16))}Export</button>
+          <button class="btn" data-act="import">${raw(icon('upload', 16))}Import</button>
+        </div>
+      </div>`]))}
+      ${raw(group('About', [html`<div class="setbody">
+        <p class="setname">Elmer ${state.version}</p>
+        <p class="quiet">Built and maintained by Phil Ecker. Free and open source, with nothing sent anywhere. Today is ${formatDay(state.computed.today, state.computed.today)}.</p>
+        <div class="btnrow">
+          <a class="btn" href="https://buymeacoffee.com/philecker"
+            target="_blank" rel="noopener noreferrer">${raw(icon('link', 16))}Buy me a coffee</a>
+        </div>
+      </div>`]))}
     </div></div>
   </div></div>`;
 }
@@ -1988,6 +1984,31 @@ export function routineActions(state, task, st) {
   ${raw(snoozed ? `<div class="hint" style="margin-top:8px">Snoozed until ${esc(formatDay(task.snoozedUntil, state.computed.today))}.${esc(was)}</div>` : '')}`;
 }
 
+/**
+ * What marking it done will take off the shelf. It never takes more than there
+ * is, so when there is not enough the line says that instead.
+ */
+export function usesText(uses, onHand) {
+  if (!onHand) return 'None on hand';
+  if (uses > onHand) return `Only ${onHand} on hand`;
+  return `Uses ${uses} of the ${onHand} on hand`;
+}
+
+/**
+ * The heading of a routine's sheet: the same ring, icon and words as its row,
+ * so what opened is plainly the thing that was tapped.
+ */
+export function routineHead(state, task) {
+  const st = state.computed.states[task.id] || {};
+  const tone = st.status === 'overdue' || st.status === 'due' ? st.status : '';
+  const lead = st.status === 'paused' ? 'Paused' : st.status === 'done' ? 'Finished' : dueText(st.daysLeft);
+  return html`${raw(meter(st, icon(routineIcon(ownerOf(state, task.equipmentId)), 21)))}
+    <div class="headtext">
+      <h2>${task.name}</h2>
+      <div class="sub"${raw(tone ? ` data-tone="${esc(tone)}"` : '')}><b>${lead}</b> · ${scheduleText(task)}</div>
+    </div>`;
+}
+
 /** The dialog behind a long-press or a row tap: log a service with detail. */
 export function logForm(state, taskId) {
   const task = state.tasks.find((t) => t.id === taskId);
@@ -1996,15 +2017,14 @@ export function logForm(state, taskId) {
   const st = state.computed.states[taskId] || {};
   const used = task.partsUsed || [];
 
-  return html`<dl class="kv" style="padding:4px 0 10px">
-      ${raw(eq ? `<dt>${isAnimal(eq) ? 'Animal' : 'Equipment'}</dt><dd>${esc(eq.name)}</dd>` : '')}
-      <dt>Schedule</dt><dd>${scheduleText(task)}</dd>
-      <dt>Last done</dt><dd>${raw(task.lastDone ? esc(formatDay(task.lastDone, state.computed.today)) : 'never')}</dd>
-      ${raw(st.due ? `<dt>Due</dt><dd>${esc(formatDay(st.due, state.computed.today))} · ${esc(relative(st.daysLeft))}</dd>` : '')}
-      ${raw(st.status === 'done' ? '<dt>Due</dt><dd>finished — this one does not come round again</dd>' : '')}
-      ${raw(eq && eq.partNumber ? `<dt>Part number</dt><dd class="mono">${esc(eq.partNumber)}</dd>` : '')}
-    </dl>
-    <div class="label">Log a service</div>
+  // When it is due by the clock, and how often, are in the heading above.
+  return html`<div class="card"><dl class="facts">
+      ${raw(eq ? `<div><dt>${isAnimal(eq) ? 'Animal' : 'Equipment'}</dt><dd>${esc(eq.name)}</dd></div>` : '')}
+      <div><dt>Last done</dt><dd>${raw(task.lastDone ? esc(formatDay(task.lastDone, state.computed.today)) : 'Never')}</dd></div>
+      ${raw(st.due ? `<div><dt>Due</dt><dd>${esc(formatDay(st.due, state.computed.today))}</dd></div>` : '')}
+      ${raw(st.status === 'done' ? '<div><dt>Due</dt><dd>Finished. This one does not come round again.</dd></div>' : '')}
+      ${raw(eq && eq.partNumber ? `<div><dt>Part number</dt><dd>${esc(eq.partNumber)}</dd></div>` : '')}
+    </dl></div>
     <div class="field">
       <label for="f-doneOn">Done on</label>
       <input id="f-doneOn" name="doneOn" type="date" value="${state.computed.today}">
@@ -2012,27 +2032,22 @@ export function logForm(state, taskId) {
     <div class="two">
       <div class="field">
         <label for="f-cost">Cost</label>
-        <input id="f-cost" name="cost" value="" placeholder="optional" autocomplete="off">
+        <input id="f-cost" name="cost" value="" placeholder="Optional" autocomplete="off">
       </div>
       <div class="field">
         <label for="f-lnotes">Notes</label>
-        <input id="f-lnotes" name="notes" value="" placeholder="optional" autocomplete="off">
+        <input id="f-lnotes" name="notes" value="" placeholder="Optional" autocomplete="off">
       </div>
     </div>
-    ${raw(used.length ? html`<div class="field">
-      <label>Supplies used</label>
-      ${used.map((u) => {
-        const p = state.supplies.find((s) => s.id === u.supplyId);
-        if (!p) return '';
-        return html`<div class="row" style="padding:7px 0;min-height:46px;border:0">
-          <div class="body"><div class="title" style="font-size:14px">${p.name}</div>
-            <div class="sub"><span class="txt">${p.quantity} on hand</span></div></div>
-          <input type="number" inputmode="numeric" min="0" max="99" style="width:68px;min-height:38px"
-            name="part:${p.id}" value="${u.quantity}" aria-label="How many ${p.name}">
-        </div>`;
-      })}
-      <div class="hint">Elmer takes these off the shelf. It never takes more than you have.</div>
-    </div>` : '')}
+    ${raw(used.map((u) => {
+    const p = state.supplies.find((x) => x.id === u.supplyId);
+    if (!p) return '';
+    return html`<div class="useline">
+        <div class="body"><div class="title">${p.name}</div>
+          <div class="sub" data-onhand="${p.quantity}">${usesText(u.quantity, p.quantity)}</div></div>
+        ${raw(counter({ name: `part:${p.id}`, value: u.quantity, max: 99, label: p.name }))}
+      </div>`;
+  }).join(''))}
     <!-- Buttons and the pause row are one footer, not two things that happen
          to be last. Loose, the pause row took the buttons' :last-child and
          with it the sticky footer and its bottom padding, and making the

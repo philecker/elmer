@@ -120,6 +120,22 @@ function describeSpan(days) {
   return years === 1 ? '1 year' : `${years} years`;
 }
 
+/**
+ * The same thing as a routine's row says it: "35 days overdue", "In 2 months".
+ *
+ * The row has an icon in its ring where the tile has a number, so a late one
+ * says its days outright here for as long as the number would have: rounding
+ * 35 days off to "1 month" would leave the exact figure nowhere on the row.
+ */
+export function dueText(daysLeft) {
+  if (daysLeft < 0) {
+    const n = -daysLeft;
+    return `${n > 99 ? describeSpan(n) : `${n} ${n === 1 ? 'day' : 'days'}`} overdue`;
+  }
+  const text = relative(daysLeft);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The short number inside the cycle meter: days, or months past 99. */
 export function pip(daysLeft) {
   if (daysLeft === null || daysLeft === undefined) return '';
@@ -128,24 +144,28 @@ export function pip(daysLeft) {
 }
 
 const R = 13;
-const CIRC = 2 * Math.PI * R;
 
 /**
  * The ring. Its arc is the proportion of the service interval that has elapsed,
  * so a filter at 95% of its life reads as a nearly-closed ring before you have
  * read a single date. Overdue fills completely.
+ *
+ * What it goes around is the number of days, or a glyph when one is handed in:
+ * already-drawn markup, in a ring with room for it.
  */
-export function meter(state) {
+export function meter(state, glyph = '') {
   const status = state && state.status ? state.status : 'new';
   const filled = status === 'overdue' ? 1 : Math.max(0.02, (state && state.progress) || 0);
-  const offset = CIRC * (1 - filled);
-  return `<div class="meter" data-status="${esc(status)}">
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-      <circle class="track" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5"/>
-      <circle class="fill" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5"
-        stroke-dasharray="${CIRC.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
+  const [box, r, width] = glyph ? [42, 19, 2.75] : [34, R, 2.5];
+  const around = 2 * Math.PI * r;
+  const offset = around * (1 - filled);
+  return `<div class="meter" data-status="${esc(status)}"${glyph ? ' data-glyph' : ''}>
+    <svg class="ring" width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" aria-hidden="true">
+      <circle class="track" cx="${box / 2}" cy="${box / 2}" r="${r}" fill="none" stroke-width="${width}"/>
+      <circle class="fill" cx="${box / 2}" cy="${box / 2}" r="${r}" fill="none" stroke-width="${width}"
+        stroke-dasharray="${around.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
     </svg>
-    <div class="pip">${esc(pip(state && state.daysLeft))}</div>
+    <div class="pip">${glyph || esc(pip(state && state.daysLeft))}</div>
   </div>`;
 }
 

@@ -179,7 +179,7 @@ async def main() -> int:
         os.path.join(PKG, "frontend", "views.js"), encoding="utf-8"
     ).read()
     for act, want in (("set-cards", [2, 3, 4]), ("set-cards-narrow", [1, 2, 3])):
-        block = views.split(f"act: '{act}',", 1)[1].split("}))", 1)[0]
+        block = views.split(f"act: '{act}',", 1)[1].split("})", 1)[0]
         offered = [int(n) for n in re.findall(r"\[(\d+), '\d+'\]", block)]
         check(f"the {act} menu offers {want}", offered, want)
         key = "cardsWide" if act == "set-cards" else "cardsNarrow"

@@ -34,7 +34,7 @@ and because it is last in the row nothing else moves.
 <p>
   <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/routines-dark.png" alt="The Routines screen on a dark theme" width="250">
   <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/log-service-dark.png" alt="Logging a service, with the supplies it uses" width="250">
-  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/settings-dark.png" alt="Settings, including backups" width="250">
+  <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/settings-dark.png" alt="Settings on a dark theme" width="250">
 </p>
 
 On a wider screen the same layout stretches; nothing is rearranged.
@@ -95,8 +95,8 @@ things you genuinely are not tracking at the moment.
   <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/cards.png" alt="Equipment as cards rather than a list" width="250">
 </p>
 
-**Animals, if you have them.** Off by default. Set **Settings ▸ Animals** to
-**On** for a tab of pets and livestock, between Equipment and Supplies; its
+**Animals, if you have them.** Off by default. Turn on **Settings ▸ Show the
+Animals tab** for a tab of pets and livestock, between Equipment and Supplies; its
 **Add Animal** button does the rest. Each animal gets the details you would
 want to hand a sitter or a vet — species, breed, sex, birthdate, color,
 weight and height, microchip and license, where it came from and when, the
@@ -301,7 +301,7 @@ Home Assistant **2025.7 or newer**. Earlier versions lack
 ## Importing a backup
 
 If you have an `elmer.json` from somewhere else, bring it in from
-**Settings ▸ Data export ▸ Import Data** — pick the file, check what Elmer
+**Settings ▸ Your data ▸ Import** — pick the file, check what Elmer
 says is in it, and choose whether to merge or replace.
 
 To do it from a script instead, put the file in your Home Assistant **config**
@@ -336,10 +336,10 @@ In Home Assistant's own storage, at `.storage/elmer`. That means it is included
 in your Home Assistant backups and restored with them — you do not need a
 separate backup for Elmer.
 
-**Settings ▸ Data export** has both halves:
+**Settings ▸ Your data** has both halves:
 
-- **Export Data** downloads the file through your browser.
-- **Import Data** reads a backup you pick, shows you what is in it, and asks
+- **Export** downloads the file through your browser.
+- **Import** reads a backup you pick, shows you what is in it, and asks
   whether to merge it into what is here or replace everything.
 
 Both work from a phone over Nabu Casa, because the file is read and written in

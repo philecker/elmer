@@ -325,7 +325,7 @@ export const CSS = `
   max-width: var(--content);
   margin: 0 auto;
   padding: 0 calc(var(--gutter) + var(--safe-r)) 0 calc(var(--gutter) + var(--safe-l));
-  border-bottom: 1px solid var(--accent);
+  border-bottom: 1px solid var(--line);   /* as under a group heading */
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -689,21 +689,14 @@ export const CSS = `
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  align-content: start;
+  align-items: center;
+  align-content: center;
   gap: 8px 12px;
   padding: 12px;
 }
-/* Centred on the icon when it is shorter than it, and level with its top when
-   it is not. Measured off the icon rather than off the card, so a taller
-   neighbour does not pull the words down. */
-.tile .text {
-  min-width: 0;
-  min-height: calc(38px * var(--ui-scale));
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
+/* Where a neighbour is taller, the icon and the words share what is left over
+   evenly above and below rather than leaving it all at the foot. */
+.tile .text { min-width: 0; }
 .tile.status .name { font-weight: 600; overflow-wrap: anywhere; }
 .tile .fact {
   margin-top: 1px;
@@ -732,11 +725,19 @@ export const CSS = `
 .tile .next[data-tone="due"] b { color: var(--brass); }
 .tile .next[data-tone="overdue"] b { color: var(--rust); }
 /* A narrow card, two across a phone: the name goes under the icon and has the
-   whole width, and the strip takes a line each for when and what rather than
+   whole width, what there is to say about it goes in the room beside the
+   icon, and the strip takes a line each for when and what rather than
    cutting the routine's name to a few letters. */
 @container (max-width: 229px) {
-  .tile .who { grid-template-columns: 1fr auto; }
-  .tile .text { grid-column: 1 / -1; grid-row: 2; min-height: 0; }
+  .tile .who { align-content: start; }
+  .tile .text { display: contents; }
+  .tile .about { grid-column: 2; grid-row: 1; min-width: 0; }
+  .tile .about .fact { margin: 0; }
+  .tile .about .bit { display: block; }
+  .tile .about .sep { display: none; }
+  .tile .tick { grid-column: 3; grid-row: 1; }
+  .tile.status .name { grid-column: 1 / -1; grid-row: 2; }
+  .tile .extra { grid-column: 1 / -1; grid-row: 3; margin-top: -7px; }
   .tile .next { flex-direction: column-reverse; align-items: stretch; justify-content: flex-end; }
 }
 

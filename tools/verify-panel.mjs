@@ -3513,14 +3513,14 @@ async function main() {
   // Switching one must not switch the others.
   await page.click(el('.tab[data-value="equipment"]'));
   await page.waitForTimeout(110);
-  const groupedAsList = (await shapeOf('equipment')).labels;
+  ok('the list is grouped by room', (await shapeOf('equipment')).labels.length > 1);
   await page.click(el('.viewseg button[data-value="cards"]'));
   await page.waitForTimeout(220);
   const eqCards = await shapeOf('equipment');
   check('equipment switches to cards', eqCards.pressed, 'cards');
   ok('and draws tiles', eqCards.tiles > 0, String(eqCards.tiles));
-  // The headings are the point of the grouping; cards must not drop them.
-  check('keeping the rooms it was grouped by', eqCards.labels, groupedAsList);
+  // One thing to a room leaves most of every row empty, so cards run on.
+  check('with no room headings to break them up', eqCards.labels, []);
   check('the choice is saved',
     await page.evaluate(() => window.__snapshot().settings.viewEquipment), 'cards');
   check('and the other two are left alone',
@@ -3617,8 +3617,11 @@ async function main() {
     check('saying how late, in the late colour', overdue.map((c) => [c.when, c.tone]),
       overdue.map((c) => [`${-due[c.id].days} days late`, 'overdue']));
     ok('the strip runs along the very bottom', things.every((c) => c.stripEnds), JSON.stringify(things));
-    check('under a heading, a card does not name its location again',
-      things.filter((c) => c.facts.join(' ').includes('Basement')).length, 0);
+    check('it says where it is and how much it has to do, and not what make',
+      things.find((c) => c.id === 'eq1').facts, ['Basement · 3 routines']);
+    // Every row but the last is as full as the setting says.
+    const rowsOf = [...new Set(things.map((c) => c.top))].map((top) => things.filter((c) => c.top === top).length);
+    ok('no row but the last has a gap in it', rowsOf.slice(0, -1).every((n) => n === 3), JSON.stringify(rowsOf));
 
     await wide.page.evaluate(() => window.__panel._hass.connection.sendMessagePromise({
       type: 'elmer/apply',
@@ -3629,8 +3632,8 @@ async function main() {
     }));
     await wide.page.waitForTimeout(240);
     const flat = await readCards();
-    ok('without the headings it does', flat.find((c) => c.id === 'eq1').facts[0].startsWith('Basement · '),
-      JSON.stringify(flat[0]));
+    check('the same with Group by location off, which is for lists',
+      flat.find((c) => c.id === 'eq1').facts, ['Basement · 3 routines']);
     const idle = flat.find((c) => c.id === 'zbare');
     check('one with nothing to do says so, in no colour',
       [idle.facts, idle.what, idle.when, idle.tone], [['Shed'], 'No routines yet', '', '']);
@@ -3652,14 +3655,22 @@ async function main() {
       [['Furnace / Air Conditioner'], 'Basement']);
     const lone = jobs.find((c) => c.id === 't12');
     check('one for nothing in particular says how often instead', [lone.facts.length, lone.what.startsWith('every ')], [0, true]);
-    ok('names stand level with their icons whatever is beside them',
-      new Set(jobs.filter((c) => c.facts.length === 1).map((c) => c.nameTop - c.top)).size <= 2, JSON.stringify(jobs));
+    // What is left over beside a taller neighbour is shared above and below.
+    const lopsided = await wide.page.evaluate(() => {
+      const root = document.querySelector('elmer-panel').shadowRoot;
+      return [...root.querySelectorAll('.tile.status')].filter((t) => {
+        const who = t.querySelector('.who').getBoundingClientRect();
+        const words = t.querySelector('.text').getBoundingClientRect();
+        return Math.abs((words.top - who.top) - (who.bottom - words.bottom)) > 1.5;
+      }).map((t) => t.dataset.id);
+    });
+    check('spare room in a card is even above and below', lopsided, []);
     check('and nothing on a card is cut', jobs.filter((c) => c.cut).map((c) => c.id), []);
 
-    // The rings down the page never argue with the numbers beside them. The
-    // ring is drawn from the state rather than measured off the pixels, so
-    // this reads the arc itself: whatever the renderer did with the number
-    // is what a person actually sees.
+    // A ring is how much of the routine's own interval has gone. It is drawn
+    // from the state rather than measured off the pixels, so this reads the
+    // arc itself: whatever the renderer did with the number is what a person
+    // actually sees.
     const arcs = await wide.page.evaluate(() => {
       const root = document.querySelector('elmer-panel').shadowRoot;
       const snap = window.__snapshot();
@@ -3670,24 +3681,34 @@ async function main() {
         return {
           id: t.dataset.id,
           days: st.daysLeft,
+          cycle: st.cycle,
           status: st.status,
           drawn: 1 - Number(fill.getAttribute('stroke-dashoffset')) / total,
         };
       });
     });
-    // Paused, snoozed and finished routines are left out: none of them is
-    // counting down to anything, and their rings say so rather than lying
-    // quietly in the order.
-    const counting = arcs.filter((a) => a.days !== null && a.days !== undefined);
+    const counting = arcs.filter((a) => a.cycle && a.days !== null && a.days !== undefined);
     ok('there are rings to compare', counting.length >= 4, JSON.stringify(arcs));
-    const argues = [];
-    for (const a of counting) {
-      for (const b of counting) {
-        // A hair of tolerance, since both are rounded into an attribute.
-        if (a.days < b.days && a.drawn < b.drawn - 0.001) argues.push([a, b]);
-      }
-    }
-    check('no ring is fuller than one with fewer days left', argues, []);
+    check('every ring is as full as its own interval is used up',
+      counting.filter((a) => Math.abs(a.drawn - Math.max(0, Math.min(1, (a.cycle - a.days) / a.cycle))) > 0.01), []);
+    ok('a late one is full', arcs.filter((a) => a.status === 'overdue').every((a) => a.drawn > 0.999));
+
+    // Marked done a moment ago: nothing has gone, so there is nothing drawn,
+    // however much of the warn-ahead window the next one is already inside.
+    const fresh = await wide.page.evaluate(async () => {
+      await window.__panel._hass.connection.sendMessagePromise({
+        type: 'elmer/apply',
+        ops: [{
+          kind: 'routine.put',
+          payload: { id: 'zweek', name: 'Weekly Thing', intervalCount: 7, intervalUnit: 'days', lastDone: window.__snapshot().computed.today },
+        }],
+      });
+      await new Promise((r) => setTimeout(r, 250));
+      const st = window.__snapshot().computed.states.zweek;
+      const fill = document.querySelector('elmer-panel').shadowRoot.querySelector('.tile[data-id="zweek"] .meter .fill');
+      return { days: st.daysLeft, status: st.status, unseen: fill.getAttribute('opacity') === '0' };
+    });
+    check('a weekly routine done today has an empty ring', fresh, { days: 7, status: 'due', unseen: true });
 
     const battery = await wide.page.evaluate(() => {
       const snap = window.__snapshot();
@@ -4104,13 +4125,13 @@ async function main() {
     const host = document.querySelector('elmer-panel');
     const cs = getComputedStyle(host.shadowRoot.querySelector('.tabsinner'));
     const probe = document.createElement('i');
-    probe.style.color = 'var(--accent)';
+    probe.style.color = 'var(--line)';
     host.shadowRoot.querySelector('.tabsinner').append(probe);
-    const accent = getComputedStyle(probe).color;
+    const gray = getComputedStyle(probe).color;
     probe.remove();
-    return [cs.borderBottomWidth, cs.borderBottomColor === accent];
+    return [cs.borderBottomWidth, cs.borderBottomColor === gray];
   });
-  check('the tabs have one of their own, in the accent', rule, ['1px', true]);
+  check('the tabs have one of their own, in the gray of the group dividers', rule, ['1px', true]);
 
   // The label is centred on its capitals. With the trim the span's own box is
   // the cap height, so its centre and the pill's are the same point.

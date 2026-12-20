@@ -223,13 +223,19 @@ export function routineRow(row, state, opts = {}) {
  * only coloured thing on a card, so a page of them can be looked over for red
  * without reading any.
  */
-function statusCard({ act, id, mark, name, lines, next, tick = '', paused = false }) {
+function statusCard({ act, id, mark, name, facts = [], extra = '', next, tick = '', paused = false }) {
+  // Each fact is a list of bits: on one line where the card is wide enough,
+  // and a line each beside the icon where it is not.
+  const about = facts.map((bits) => bits.filter(Boolean)).filter((bits) => bits.length)
+    .map((bits) => `<div class="fact">${
+      bits.map((b) => `<span class="bit">${esc(b)}</span>`).join('<span class="sep"> · </span>')}</div>`).join('');
   return html`<div class="tile status" data-act="${act}" data-id="${id}" role="button" tabindex="0"${raw(paused ? ' data-paused="1"' : '')}>
     <div class="who">
       ${raw(mark)}
       <div class="text">
         <div class="name">${name}</div>
-        ${raw(lines.filter(Boolean).map((l) => `<div class="fact">${l}</div>`).join(''))}
+        ${raw(about ? `<div class="about">${about}</div>` : '')}
+        ${raw(extra ? `<div class="fact extra">${extra}</div>` : '')}
       </div>
       ${raw(tick)}
     </div>
@@ -273,13 +279,13 @@ export function routineTile(row, state, opts = {}) {
   const eq = row.equipment;
   const off = st.status === 'paused';
   const busy = opts.busy ? ' data-busy="1"' : '';
-  const where = (eq && state.settings.showLocations && eq.location) || scheduleText(t);
+  const where = (eq && eq.location) || scheduleText(t);
   return statusCard({
     act: 'routine',
     id: t.id,
     mark: meter(st, icon(routineIcon(eq), 21)),
     name: t.name,
-    lines: [eq ? esc(eq.name) : ''],
+    extra: eq ? esc(eq.name) : '',
     paused: off,
     next: {
       what: st.snoozedUntil ? `Snoozed · ${where}` : where,
@@ -463,9 +469,11 @@ export function equipmentView(state) {
   }
 
   // Grouped by location when locations are in use, so the basement reads
-  // together. One flat list otherwise.
+  // together. One flat list otherwise. Cards are never grouped: most rooms
+  // have one or two things in them, which left most of every row empty, so
+  // each card says where it is and they run on from one another.
   const shape = viewOf(state, 'equipment');
-  const sections = groupByLocation(matched, { grouped: state.settings.showLocations })
+  const sections = groupByLocation(matched, { grouped: state.settings.showLocations && shape !== 'cards' })
     .map(([where, items]) => {
       const rows = sortRecords(items, 'equipment', state.settings.sortEquipment, state.settings.sortEquipmentDir)
         .map((eq) => {
@@ -476,18 +484,15 @@ export function equipmentView(state) {
           const made = [eq.brand, eq.model].filter(Boolean).join(' ');
           const tag = worst === 'idle' ? '' : `<span class="tag" data-tone="${esc(worst)}">${esc(worst)}</span>`;
 
-          // Under a heading that names the room, the card need not. Without
-          // the headings it is the only place that can.
+          // No make or model. It is the longest thing there is to say about
+          // some equipment and nothing about the rest, and it is a tap away.
           if (shape === 'cards') {
             return statusCard({
               act: 'equipment',
               id: eq.id,
               mark: equipmentGlyph(eq, 21),
               name: eq.name,
-              lines: [
-                esc([where ? '' : eq.location, n ? routines : ''].filter(Boolean).join(' · ')),
-                esc(made),
-              ],
+              facts: [[eq.location, n ? routines : '']],
               next: nextFor(tasks, state),
             });
           }
@@ -1424,7 +1429,7 @@ export function settingsView(state) {
     }),
   ]))}
       ${raw(group('Lists and history', [
-    switchRow({ id: 'locs', act: 'set-locations', label: 'Group by location', on: s.showLocations }),
+    switchRow({ id: 'locs', act: 'set-locations', label: 'Group by location', sub: 'Cards always show it instead', on: s.showLocations }),
     switchRow({
       id: 'histcost', act: 'set-history-cost', label: 'Show costs in history', on: s.showHistoryCost !== false,
     }),
@@ -2341,9 +2346,10 @@ export function animalsView(state) {
     </div></div>`;
   }
 
-  // Grouped by location the way equipment is, so the barn reads together.
+  // Grouped by location the way equipment is, so the barn reads together, and
+  // like equipment not grouped as cards.
   const shape = viewOf(state, 'animals');
-  const sections = groupByLocation(matched, { grouped: state.settings.showLocations }).map(([where, items]) => {
+  const sections = groupByLocation(matched, { grouped: state.settings.showLocations && shape !== 'cards' }).map(([where, items]) => {
     const rows = [...items].sort((x, y) => x.name.localeCompare(y.name)).map((a) => {
       const tasks = liveTasks(state, a.id);
       const worst = rollUp(tasks, state);
@@ -2360,11 +2366,8 @@ export function animalsView(state) {
           id: a.id,
           mark: animalGlyph(a, 21),
           name: a.name,
-          lines: [
-            esc([kind, what].filter(Boolean).join(' · ')),
-            where ? '' : esc(a.location || ''),
-            bday ? `<span class="bday">${esc(bday)}</span>` : '',
-          ],
+          facts: [[kind, what, a.location]],
+          extra: bday ? `<span class="bday">${esc(bday)}</span>` : '',
           next: nextFor(tasks, state),
         });
       }

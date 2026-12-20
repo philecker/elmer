@@ -7,6 +7,24 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.19.0
+
+### Changed
+
+- **A ring is empty when you have just done the routine,** and fills as the
+  next time comes round: half way through a routine's own interval it is half
+  full. It was measured over the days ahead to warn, so a weekly routine was
+  drawn half full the moment it was marked done. One that has never been done,
+  or is snoozed, still fills over the days ahead to warn.
+- **Equipment and animal cards run together,** with no location headings
+  between them, so one thing to a room no longer leaves the rest of its row
+  empty. Each card says where it is. Lists are still grouped, and **Group by
+  location** is now about lists only.
+- Equipment cards no longer show the make and model. They are on the
+  equipment's own page, as before.
+- On a phone, the details of a card sit beside its icon, above the name.
+- The line under the tabs is gray, the same as the dividers between groups.
+
 ## 1.18.0
 
 ### Changed

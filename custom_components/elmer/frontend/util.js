@@ -148,23 +148,46 @@ export function pip(daysLeft) {
 const R = 13;
 
 /**
- * The ring. Its arc is the proportion of the service interval that has elapsed,
- * so a filter at 95% of its life reads as a nearly-closed ring before you have
- * read a single date. Overdue fills completely.
+ * How much of a routine's time has gone: nothing on the day it was done, all
+ * of it on the day it is next due, and it stays there while it is late.
+ *
+ * Measured over the routine's own interval. It was measured over the
+ * warn-ahead window while the ring had a number of days printed in it to agree
+ * with, and a weekly job marked done a moment ago was drawn half full, since
+ * seven days is half of fourteen.
+ *
+ * One that has never been done, or is snoozed, has no last time to measure
+ * from. Those still fill over the warn-ahead window as the day comes near.
+ */
+export function elapsed(state) {
+  if (!state) return 0;
+  if (state.status === 'overdue') return 1;
+  const part = state.cycle && Number.isFinite(state.daysLeft)
+    ? (state.cycle - state.daysLeft) / state.cycle
+    : state.progress || 0;
+  return Math.max(0, Math.min(1, part));
+}
+
+/**
+ * The ring. Its arc is how much of the time between one service and the next
+ * has gone, so a filter at 95% of its life reads as a nearly-closed ring
+ * before you have read a single date. Overdue fills completely, and one just
+ * done is empty.
  *
  * What it goes around is the number of days, or a glyph when one is handed in:
  * already-drawn markup, in a ring with room for it.
  */
 export function meter(state, glyph = '') {
   const status = state && state.status ? state.status : 'new';
-  const filled = status === 'overdue' ? 1 : Math.max(0.02, (state && state.progress) || 0);
+  const filled = elapsed(state);
   const [box, r, width] = glyph ? [42, 19, 2.75] : [34, R, 2.5];
   const around = 2 * Math.PI * r;
   const offset = around * (1 - filled);
   return `<div class="meter" data-status="${esc(status)}"${glyph ? ' data-glyph' : ''}>
     <svg class="ring" width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" aria-hidden="true">
       <circle class="track" cx="${box / 2}" cy="${box / 2}" r="${r}" fill="none" stroke-width="${width}"/>
-      <circle class="fill" cx="${box / 2}" cy="${box / 2}" r="${r}" fill="none" stroke-width="${width}"
+      <circle class="fill" cx="${box / 2}" cy="${box / 2}" r="${r}" fill="none" stroke-width="${width}"${
+  filled ? '' : ' opacity="0"' /* a round cap leaves a dot behind at nothing */}
         stroke-dasharray="${around.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
     </svg>
     <div class="pip">${glyph || esc(pip(state && state.daysLeft))}</div>

@@ -282,6 +282,7 @@ class ElmerPanel extends HTMLElement {
     this.error = null;
     this._unsub = null;
     this._toastTimer = null;
+    this._stillTimer = null;
     this._pendingIcon = null;
     this._scrollTops = {};
     this._panelBox = null;
@@ -695,6 +696,13 @@ class ElmerPanel extends HTMLElement {
 
     const state = this.state;
     const body = this.detail ? this._renderDetail(state) : this._renderTab(state);
+
+    // Everything below is replaced, the thing under the pointer included, and
+    // the browser takes a moment to notice the pointer is over the new one.
+    // Hover is immediate until then, or it would fade in again on every render.
+    this._mount.dataset.still = '';
+    clearTimeout(this._stillTimer);
+    this._stillTimer = setTimeout(() => { delete this._mount.dataset.still; }, 200);
 
     // The body is wrapped so the app grid always has exactly three children —
     // header, main, tabs. A view returns several siblings (banner, stats, pills,

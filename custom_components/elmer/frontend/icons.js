@@ -5,7 +5,7 @@
 const P = {
   // Brand mark: a toolbox. The lid seam breaks around the latch so the latch
   // stays a distinct shape rather than blurring into the line at small sizes.
-  mark: '<g stroke-width="1.95"><path d="M9.4 6.4V5.4a1.5 1.5 0 0 1 1.5-1.5h2.2a1.5 1.5 0 0 1 1.5 1.5v1"/><path d="M2.6 12.1h7.6M13.8 12.1h7.6"/><rect x="2.6" y="6.4" width="18.8" height="13.2" rx="2.2"/><rect x="9.8" y="10.2" width="4.4" height="3.8" rx="1.2"/></g>',
+  mark: '<g stroke-width="1.95"><path d="M7.8 7.05V5.15a1.9 1.9 0 0 1 1.9-1.9h4.6a1.9 1.9 0 0 1 1.9 1.9v1.9"/><path d="M2.6 12.75h7.6M13.8 12.75h7.6"/><rect x="2.6" y="7.05" width="18.8" height="13.2" rx="2.2"/><rect x="9.8" y="10.85" width="4.4" height="3.8" rx="1.2"/></g>',
 
   today: '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="m9 16 2 2 4-4"/>',
   // The front of a machine with a round door: the thing in the house that
@@ -141,7 +141,7 @@ export function icon(name, size = 20) {
   const body = P[name] || P.other;
   // The brand mark is drawn to a cropped box so the wordmark can sit against
   // the glyph's real edges rather than the padding around them.
-  const box = name === 'mark' ? '1.62 2.92 20.73 17.62' : '0 0 24 24';
+  const box = name === 'mark' ? '1.62 2.27 20.73 18.96' : '0 0 24 24';
   // The size travels as --ic rather than as a fixed width, so one rule in the
   // stylesheet can scale every glyph with the text. The attributes stay as a
   // fallback for anything that renders this markup without those styles.

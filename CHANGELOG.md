@@ -7,6 +7,27 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.20.0
+
+### Changed
+
+- **The tabs respond to the pointer.** A soft green pill grows in behind the
+  one you point at, and its icon lifts and turns green.
+- **Cards, rows and history entries respond too, more quietly.** A card's edge
+  picks up a little green over a faint shadow. A row's tint is lighter than it
+  was in the light theme, and fades in. The dot beside a history entry fills
+  in. Nothing shifts the things around it, and with reduced motion turned on
+  there is no movement at all.
+- On a touchscreen, the last tab, card or row you tapped no longer stays
+  highlighted.
+- The toolbox in Elmer's logo has a taller, wider handle, in the panel, the
+  sidebar and the brand images.
+
+### Fixed
+
+- Equipment, animal, routine and supply cards had no highlight under the
+  pointer unless the theme gave its cards a shadow.
+
 ## 1.19.0
 
 ### Changed

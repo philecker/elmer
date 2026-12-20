@@ -75,6 +75,14 @@ export const CSS = `
      the two percentages differing because contrast is not linear in lightness. */
   --modal-border: var(--elmer-modal-border, color-mix(in srgb, var(--ink) 19%, var(--paper)));
   --card-shadow: var(--ha-card-box-shadow, none);
+  /* How long anything takes to answer the pointer, and what a card rests on
+     while it does. */
+  --hover: 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  --hover-shade: rgba(0, 0, 0, 0.12);
+  /* A row under the pointer. Mixed rather than --surface-2, which is Home
+     Assistant's secondary background: a heavy grey on its light theme, and
+     next to nothing on its dark one. */
+  --hover-fill: color-mix(in srgb, var(--ink) 4%, var(--surface));
 
   --display: "Avenir Next", Avenir, system-ui, sans-serif;
   --body: var(--paper-font-body1_-_font-family,
@@ -128,6 +136,7 @@ export const CSS = `
    them, Elmer's where it does not. */
 :host([data-theme="dark"]) {
   color-scheme: dark;
+  --hover-shade: rgba(0, 0, 0, 0.45);
   --paper: var(--primary-background-color, #101413);
   --surface: var(--card-background-color, #181d1c);
   --surface-2: var(--secondary-background-color, #1e2523);
@@ -164,6 +173,7 @@ export const CSS = `
 }
 :host([data-pinned][data-theme="dark"]) {
   color-scheme: dark;
+  --hover-shade: rgba(0, 0, 0, 0.45);
   --paper: #101413;
   --surface: #181d1c;
   --surface-2: #1e2523;
@@ -386,7 +396,23 @@ export const CSS = `
 .tab[aria-selected="true"] .ic { opacity: 1; }
 .tab[aria-selected="true"]::before { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .tab:focus-visible::before { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tab:hover:not([aria-selected="true"]) { color: var(--ink-2); }
+/* Under the pointer the pill grows into place behind the label and the icon
+   lifts. Nothing here takes part in layout, so the row never shifts. Only for
+   something that can hover: on a phone :hover sticks to the last thing tapped.
+   The pill is tinted at half the strength of the selected one and the label
+   stays in ink rather than green, so pointing at a tab never looks like being
+   on it. */
+.tab { transition: color var(--hover); }
+.tab::before { transition: background var(--hover), transform var(--hover); }
+.tab .ic { transition: opacity var(--hover), color var(--hover), transform var(--hover); }
+@media (hover: hover) {
+  .tab:not([aria-selected="true"], :hover, :focus-visible)::before { transform: scale(0.86, 0.78); }
+  .tab:hover:not([aria-selected="true"]) { color: var(--ink); }
+  .tab:hover::before { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+  .tab[aria-selected="true"]:hover::before { background: color-mix(in srgb, var(--accent) 21%, var(--surface)); }
+  .tab:hover .ic { opacity: 1; color: var(--accent); transform: translateY(-1px) scale(1.12); }
+}
+.tab:active::before { transform: scale(0.96); }
 
 .tab .badge {
   min-width: 17px;
@@ -625,9 +651,19 @@ export const CSS = `
   color: inherit;
   -webkit-tap-highlight-color: transparent;
 }
-/* The same answer a row gives under the pointer, drawn the same way: a ring
-   inside the edge, so nothing moves as it appears. */
-.tile:hover { box-shadow: inset 0 0 0 1px var(--line-strong), var(--card-shadow); }
+/* Under the pointer the card's own edge takes a little of the accent and a
+   soft shade appears beneath it, so nothing moves. The shade is a filter and
+   not a second box-shadow: the theme's card shadow is usually "none", which
+   cannot sit in a list with another one, and the whole rule is dropped. */
+.tile, .onepart { transition: border-color var(--hover), filter var(--hover); }
+.tile .glyph, .tile .meter[data-glyph] .pip { transition: color var(--hover); }
+@media (hover: hover) {
+  .tile:hover, .onepart:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+    filter: drop-shadow(0 2px 5px var(--hover-shade));
+  }
+  .tile:hover .glyph, .tile:hover .meter[data-glyph] .pip { color: var(--ink); }
+}
 .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tile .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .tile .name {
@@ -825,6 +861,24 @@ export const CSS = `
   border: 1.5px solid var(--accent);
   box-sizing: border-box;
 }
+/* Under the pointer the dot fills in and the entry is tinted, from just left
+   of the day: the tint stays clear of the rail, which it would otherwise cut. */
+.tl { isolation: isolate; }
+.tl .dot { transition: background var(--hover); }
+.tl::before {
+  content: "";
+  position: absolute;
+  inset: 0 -6px 0 calc(var(--indent, 22px) - 6px);
+  z-index: -1;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);   /* on the page, not a card: a step more */
+  opacity: 0;
+  transition: opacity var(--hover);
+}
+@media (hover: hover) {
+  .tl:hover::before { opacity: 1; }
+  .tl:hover .dot { background: var(--accent); }
+}
 /* The day on its own. The month is the heading above it, so repeating it on
    every row was saying the same thing twelve times. */
 .tl .when {
@@ -909,7 +963,6 @@ export const CSS = `
 /* A part's page is one card: the stock at the top, the figures under it, and
    the whole thing opens the edit form. */
 .onepart { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.onepart:hover { border-color: var(--line-strong); }
 .onepart:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The stock row inside it is part of that card, not a link of its own, so it
    does not light up separately on the way past. */
@@ -1140,8 +1193,16 @@ export const CSS = `
   -webkit-tap-highlight-color: transparent;
 }
 .row:last-child { border-bottom: 0; }
-.row:hover { background: var(--surface-2); }
-.row:active { background: var(--surface-3); }
+/* The tint and the edge fade in and out rather than switching, so running the
+   pointer down a list does not flicker. */
+.row { transition: background var(--hover), box-shadow var(--hover); }
+.row .glyph, .row .meter[data-glyph] .pip { transition: color var(--hover); }
+@media (hover: hover) {
+  .row:hover { background: var(--hover-fill); }
+  .row[role="button"]:hover .glyph,
+  .row[role="button"]:hover .meter[data-glyph] .pip { color: var(--ink); }
+}
+.row:active { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
 
 /* A row you can open answers the way a part's card does: its edge lights up.
    Only the three main lists qualify — role="button" is what marks a row as a
@@ -1152,13 +1213,14 @@ export const CSS = `
    grow by a pixel and shunt the list as the pointer crosses it. The card
    clips to its own radius, so the ends are rounded to match: without it the
    ring runs square into the curve at the top and bottom of the card and the
-   corner reads as clipped rather than round. */
-.row[role="button"]:hover {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+   corner reads as clipped rather than round. They are rounded all the time,
+   not just under the pointer, so the ring is still round while it fades. */
+@media (hover: hover) {
+  .row[role="button"]:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
 }
-.row[role="button"]:first-child:hover { border-radius: var(--r-lg) var(--r-lg) 0 0; }
-.row[role="button"]:last-child:hover { border-radius: 0 0 var(--r-lg) var(--r-lg); }
-.row[role="button"]:first-child:last-child:hover { border-radius: var(--r-lg); }
+.row[role="button"]:first-child { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.row[role="button"]:last-child { border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.row[role="button"]:first-child:last-child { border-radius: var(--r-lg); }
 /* A pointer is not the only way in. */
 .row[role="button"]:focus-visible {
   outline: 2px solid var(--accent);
@@ -1274,6 +1336,7 @@ export const CSS = `
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.tick { transition: border-color var(--hover), color var(--hover); }
 .tick:hover { border-color: var(--accent); color: var(--accent); }
 .tick:active { transform: scale(0.9); }
 .tick[data-busy] { opacity: 0.4; pointer-events: none; }
@@ -1875,7 +1938,8 @@ a.btn { text-decoration: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .att + .att { border-top: 1px solid var(--line); }
-.att:hover { background: var(--surface-2); }
+.att { transition: background var(--hover); }
+@media (hover: hover) { .att:hover { background: var(--hover-fill); } }
 .att:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .att-face {
   flex: none;
@@ -1936,7 +2000,8 @@ a.btn { text-decoration: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .logrow + .logrow { border-top: 1px solid var(--line); }
-.logrow:hover { background: var(--surface-2); }
+.logrow { transition: background var(--hover); }
+@media (hover: hover) { .logrow:hover { background: var(--hover-fill); } }
 .logrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The month and year stay on one line under the day, however wide "Nov"
    is next to "Oct" — wrapping one and not the other made the rows ragged. */
@@ -2389,7 +2454,8 @@ a.btn { text-decoration: none; }
   background: var(--line);
 }
 .setrow.pick, label.setrow { cursor: pointer; }
-.setrow.pick:hover, label.setrow:hover { background: var(--surface-2); }
+.setrow.pick, label.setrow { transition: background var(--hover); }
+@media (hover: hover) { .setrow.pick:hover, label.setrow:hover { background: var(--hover-fill); } }
 /* Never narrower than its longest word. Where the two do not fit on a line,
    at the largest text on a small phone, the value wraps beside the name
    rather than running into it. */
@@ -2644,7 +2710,13 @@ a.btn { text-decoration: none; }
   .scrim { align-items: center; }
 }
 
+/* The screen has just been rebuilt, so whatever is under the pointer is a new
+   element. Without this it would fade in again each time. */
+[data-still] *, [data-still] *::before { transition: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *::before { transition-duration: 0.01ms !important; }
+  .tab .ic, .tab::before { transform: none !important; }
 }
 `;

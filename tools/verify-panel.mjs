@@ -289,6 +289,61 @@ async function main() {
   ok('the ring follows the card curve at the top of a list',
     parseFloat(firstRow.radius) > 0, firstRow.radius);
 
+  // --- the tabs and the cards answer the pointer too ---------------------
+  const styleOf = (selector, pseudo = null) => page.evaluate(([sel, ps]) => {
+    const cs = getComputedStyle(document.querySelector('elmer-panel').shadowRoot.querySelector(sel), ps);
+    return { bg: cs.backgroundColor, color: cs.color, transform: cs.transform,
+      border: cs.borderTopColor, filter: cs.filter };
+  }, [selector, pseudo]);
+  const boxesOf = (selector) => page.$$eval(el(selector), (n) => n.map((x) => {
+    const b = x.getBoundingClientRect();
+    return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 10) / 10);
+  }));
+  // Parts is not selected here: equipment is.
+  const partsTab = '.tab[data-value="parts"]';
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(260);
+  const tabRest = { pill: await styleOf(partsTab, '::before'), icon: await styleOf(`${partsTab} .ic`), boxes: await boxesOf('.tab') };
+  await page.hover(el(partsTab));
+  await page.waitForTimeout(260);
+  const tabOver = { pill: await styleOf(partsTab, '::before'), icon: await styleOf(`${partsTab} .ic`), boxes: await boxesOf('.tab') };
+  ok('a tab shows its pill under the pointer', tabOver.pill.bg !== tabRest.pill.bg, tabOver.pill.bg);
+  ok('and its icon lifts', tabOver.icon.transform !== tabRest.icon.transform, tabOver.icon.transform);
+  check('and no tab moves', tabOver.boxes, tabRest.boxes);
+  ok('and it does not pass for the selected tab',
+    tabOver.pill.bg !== (await styleOf('.tab[aria-selected="true"]', '::before')).bg);
+
+  // With no card shadow from the theme, which is how Home Assistant comes: the
+  // old rule put "none" in a list of shadows and was dropped whole.
+  await page.click(el('.viewseg button[data-value="cards"]'));
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(260);
+  const cardRest = { ...(await styleOf('.tile')), boxes: await boxesOf('.tile') };
+  await page.hover(el('.tile'));
+  await page.waitForTimeout(260);
+  const cardOver = { ...(await styleOf('.tile')), boxes: await boxesOf('.tile') };
+  ok('a card lights its edge under the pointer', cardOver.border !== cardRest.border, cardOver.border);
+  ok('and has a shade under it', /drop-shadow/.test(cardOver.filter), cardOver.filter);
+  check('and no card moves', cardOver.boxes, cardRest.boxes);
+  // A render replaces the card under the pointer. It must come back lit, not
+  // fade in again.
+  const relit = await page.evaluate(async () => {
+    const panel = document.querySelector('elmer-panel');
+    panel.narrow = panel._narrow;
+    const seen = new Set();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 400) {
+      await new Promise(requestAnimationFrame);
+      seen.add(getComputedStyle(panel.shadowRoot.querySelector('.tile')).borderTopColor);
+    }
+    return { seen: [...seen], still: 'still' in panel._mount.dataset };
+  });
+  ok('a render does not fade the hover in again',
+    relit.seen.every((c) => c === cardOver.border || c === cardRest.border), JSON.stringify(relit.seen));
+  check('and fading is back on afterwards', relit.still, false);
+  await page.click(el('.viewseg button[data-value="list"]'));
+  await page.waitForTimeout(90);
+
   // A row that only holds a field or a stepper is not a way into anything, so
   // it must not claim to be one.
   await openList(page, 'location');

@@ -30,11 +30,11 @@ Beside the search box, one button picks the list — Routines, Equipment, Animal
 or Supplies — and the one next to it, with two arrows on it, sorts it: routines
 by due date, by room or by name, A to Z or Z to A, and the Overdue, Due soon and
 other filters are in the same menu. Whichever of the two menus is open is the one
-in green. History and Settings are the two round buttons in the header. The add
-button sits at the end of the header and says what it adds — "Add Routine", "Add
+in green. The header ends in three round buttons: add, History and Settings.
+Point at the plus and it slides open to say what it adds — "Add Routine", "Add
 Equipment" — so a control whose action changes with the screen still tells you
 what it will do before you press it. Screens with nothing to add leave it out,
-and because it is last in the row nothing else moves.
+and because it is first of the three the other two never move.
 
 <p>
   <img src="https://raw.githubusercontent.com/philecker/elmer/main/images/routines-dark.png" alt="The Routines screen on a dark theme" width="250">

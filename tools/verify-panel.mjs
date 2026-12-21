@@ -4270,15 +4270,15 @@ async function main() {
   ok('the list button label is centred by its capitals', centred);
 
   // The header belongs to the same column: the brand on the list's left edge,
-  // the add button on its right, rather than stranded in the window's corners.
+  // the last round button on its right, rather than stranded in the window's corners.
   const headAligned = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
     const card = root.querySelector('.card').getBoundingClientRect();
     const mark = root.querySelector('.brand .ic').getBoundingClientRect();
-    const add = root.querySelector('.addbtn');
+    const last = root.querySelector('.headerinner > :last-child');
     return {
       brandToContent: Math.round(mark.left - card.left),
-      addToContent: add ? Math.round(add.getBoundingClientRect().right - card.right) : null,
+      lastToContent: Math.round(last.getBoundingClientRect().right - card.right),
     };
   });
   check('the brand sits on the content edge', headAligned.brandToContent, 0);
@@ -4286,7 +4286,7 @@ async function main() {
     const root = document.querySelector('elmer-panel').shadowRoot;
     return getComputedStyle(root.querySelector('.brand .word')).paddingTop;
   }), '3px');
-  check('and the add button on the other one', headAligned.addToContent, 0);
+  check('and Settings on the other one', headAligned.lastToContent, 0);
 
   // A count sitting on top of its own label is the kind of thing only a
   // measurement catches.
@@ -6054,10 +6054,9 @@ async function main() {
   }
 
   /* ------------------------------------ the phone header, at every size -- */
-  // History, Settings and an add button that says what it adds, beside the
-  // menu button and the mark, on a phone's width. The word gives way first
-  // and then the add button's label, by the header's own text size, so at no
-  // width or text setting do two things in it sit on top of each other.
+  // Three round buttons beside the menu button and the mark, on a phone's
+  // width. The word gives way, by the header's own text size, so at no width
+  // or text setting do two things in it sit on top of each other.
   {
     const fits = [];
     for (const width of [320, 360, 390, 430]) {
@@ -6075,13 +6074,8 @@ async function main() {
             const end = h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight);
             const items = [...h.children].filter((k) => !k.classList.contains('spacer'));
             const boxes = items.map((k) => k.getBoundingClientRect());
-            // The two round buttons are drawn a little into each other's air on
-            // purpose; their glyphs are well apart. Everything else must clear.
             let worst = 0;
-            for (let i = 1; i < boxes.length; i += 1) {
-              const pair = items[i - 1].classList.contains('navbtn') && items[i].classList.contains('navbtn');
-              if (!pair) worst = Math.max(worst, boxes[i - 1].right - boxes[i].left);
-            }
+            for (let i = 1; i < boxes.length; i += 1) worst = Math.max(worst, boxes[i - 1].right - boxes[i].left);
             const word = root.querySelector('.brand .word');
             return { at: `${w} ${sz} ${t}`, overlap: Math.round(worst), past: Math.round(boxes[boxes.length - 1].right - end),
               word: getComputedStyle(word).display !== 'none' };
@@ -6094,6 +6088,92 @@ async function main() {
     check('nothing in the phone header overlaps, at any width or text size', clash.map((f) => f.at), []);
     ok('and the word ELMER stays on an ordinary phone at the default size',
       fits.filter((f) => /^(390|430) default /.test(f.at)).every((f) => f.word));
+  }
+
+  /* ------------------------------ the round buttons, and the row's air -- */
+  {
+    const hp = await open({ narrow: false, viewport: DESKTOP, animals: true });
+    const rects = () => hp.page.evaluate(() => {
+      const root = document.querySelector('elmer-panel').shadowRoot;
+      const box = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v)); };
+      const nav = (k) => box(root.querySelector(`.navbtn[data-value="${k}"]`));
+      return { add: box(root.querySelector('.addbtn')), plus: box(root.querySelector('.addbtn .plus')), history: nav('history'), settings: nav('settings') };
+    });
+    await hp.page.mouse.move(0, 0);
+    const places = [];
+    for (const tab of ['routines', 'equipment', 'animals', 'parts', 'history', 'settings']) {
+      await goTo(hp.page, tab);
+      await hp.page.mouse.move(0, 0);
+      await hp.page.waitForTimeout(80);
+      const { history, settings } = await rects();
+      places.push(JSON.stringify([history, settings]));
+    }
+    check('History and Settings are in the same place on every screen', new Set(places).size, 1);
+
+    for (const [tab, label] of [['routines', 'Add Routine'], ['equipment', 'Add Equipment']]) {
+      await goTo(hp.page, tab);
+      await hp.page.mouse.move(0, 0);
+      await hp.page.waitForTimeout(500);
+      const shut = await rects();
+      ok(`${tab}: the three are circles of one size, add first`,
+        shut.add[2] === shut.add[3] && shut.add[2] === shut.history[2] && shut.add[2] === shut.settings[2]
+        && shut.add[0] < shut.history[0] && shut.history[0] < shut.settings[0], JSON.stringify(shut));
+      await hp.page.hover(el('.addbtn'));
+      await hp.page.waitForTimeout(500);
+      const over = await rects();
+      ok(`${tab}: the add button opens to the left under the pointer`,
+        over.add[0] < shut.add[0] - 60 && over.add[0] + over.add[2] === shut.add[0] + shut.add[2], JSON.stringify(over));
+      check(`${tab}: with the plus, History and Settings where they were`,
+        [over.plus, over.history, over.settings], [shut.plus, shut.history, shut.settings]);
+      ok(`${tab}: and the whole label showing`, await hp.page.evaluate((want) => {
+        const root = document.querySelector('elmer-panel').shadowRoot;
+        const slide = root.querySelector('.addbtn .slide');
+        return slide.textContent.trim() === want && slide.scrollWidth <= slide.clientWidth + 1
+          && getComputedStyle(slide).opacity === '1';
+      }, label));
+      check(`${tab}: which is its name to a screen reader too`,
+        await hp.page.getAttribute(el('.addbtn'), 'aria-label'), label);
+    }
+    await hp.ctx.close();
+
+    // 24px above the search row and 24 below it, whatever the page or view,
+    // and the same around the breadcrumb that takes its place. Measured to
+    // the first heading or card, not to a wrapper with a margin inside it.
+    const off = [];
+    for (const [narrow, viewport] of [[false, DESKTOP], [true, { width: 390, height: 844 }]]) {
+      const gp = await open({ narrow, viewport, animals: true });
+      off.push(...await gp.page.evaluate(async (at) => {
+        const panel = document.querySelector('elmer-panel');
+        const d = panel.data;
+        const animal = d.equipment.find((e) => e.type === 'animal').id;
+        const thing = d.equipment.find((e) => e.type !== 'animal').id;
+        const stops = [];
+        for (const tab of ['routines', 'equipment', 'animals', 'parts']) for (const view of ['list', 'cards']) stops.push([tab, view]);
+        stops.push(['history'], ['settings'], ['equipment', '', { kind: 'equipment', id: thing }],
+          ['animals', '', { kind: 'animal', id: animal }], ['parts', '', { kind: 'part', id: d.supplies[0].id }],
+          ['settings', '', { kind: 'list', id: 'locations' }]);
+        const bad = [];
+        for (const [tab, view, detail] of stops) {
+          panel.tab = tab; panel.detail = detail || null; panel._render();
+          if (view) { panel.shadowRoot.querySelector(`.viewseg [data-value="${view}"]`).click(); await new Promise((f) => setTimeout(f, 120)); }
+          await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+          const root = panel.shadowRoot;
+          root.querySelector('.scroll').scrollTop = 0;
+          const row = root.querySelector('.findrow, .crumb');
+          let next = row.nextElementSibling;
+          if (next.classList.contains('setcols')) next = next.querySelector('h2');
+          const b = row.getBoundingClientRect();
+          const above = b.top - root.querySelector('.header').getBoundingClientRect().bottom;
+          const below = next.getBoundingClientRect().top - b.bottom;
+          if (Math.abs(above - 24) > 0.6 || Math.abs(below - 24) > 0.6) {
+            bad.push(`${at} ${tab} ${view || ''} ${detail ? detail.kind : ''}: ${above.toFixed(1)} / ${below.toFixed(1)}`);
+          }
+        }
+        return bad;
+      }, narrow ? 'phone' : 'desktop'));
+      await gp.ctx.close();
+    }
+    check('24px above and below the search row on every page, in both views', off, []);
   }
 
   await browser.close();

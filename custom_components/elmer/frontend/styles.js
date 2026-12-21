@@ -101,6 +101,9 @@ export const CSS = `
   --ui-scale: calc(var(--ui-base) * var(--ui-user));
 
   --gutter: 14px;
+  /* Above and below the search row, and the breadcrumb that takes its place.
+     The same on every page and in both views, at every text size. */
+  --row-gap: 24px;
   --content: 820px;
   /* Home Assistant's own bar height, so the line under this header and the one
      under the sidebar's title are the same line. Never multiplied by
@@ -299,24 +302,31 @@ export const CSS = `
 .iconbtn:active { transform: scale(0.94); }
 
 /* On the narrowest phones, or with the text turned up, there is not room for
-   the word beside History, Settings and a button saying what it adds. The
-   toolbox stays, and the word goes before the add button's label does; only
-   when even that will not fit does the button keep just its plus. Measured in
-   the header's own text size, so a larger setting gives way sooner: 22.3 of
-   them is what the longest label, Add Equipment, needs with the word. */
-@container head (max-width: 22.3em) {
+   the word beside the three round buttons. The toolbox stays. Measured in the
+   header's own text size, so a larger setting gives way sooner. */
+@container head (max-width: 19.5em) {
   .brand .word { display: none; }
 }
-@container head (max-width: 18.5em) {
-  .addbtn > span { display: none; }
-  .addbtn { padding: 0 9px; }
-}
 
-/* History and Settings, in the header. Green while you are on one, as the
-   menu buttons beside the search box are while they are open. */
+/* The three round buttons at the header's end: add, History and Settings. One
+   size and one outline, so they read as a set. They grow with the text size
+   but stop short of the header's own height, which does not. */
+.headerinner { --round: min(calc(40px * var(--ui-scale)), calc(var(--header-h) - 12px)); }
+.navbtn {
+  width: var(--round);
+  height: var(--round);
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  transition: color var(--hover), background-color var(--hover), border-color var(--hover);
+}
+.navbtn:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface)); }
+/* Green while you are on one, as the menu buttons beside the search box are
+   while they are open. */
 .navbtn[aria-current="page"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong));
 }
 
 /* A count of overdue routines, on the list button and in its menu. */
@@ -381,7 +391,7 @@ export const CSS = `
 .pad {
   /* The search row asks this how wide the list is (see .findrow). */
   container: list / inline-size;
-  padding: 12px calc(var(--gutter) + var(--safe-r))
+  padding: var(--row-gap) calc(var(--gutter) + var(--safe-r))
            calc(28px + var(--safe-b)) calc(var(--gutter) + var(--safe-l));
   max-width: var(--content);
   margin: 0 auto;
@@ -656,7 +666,10 @@ export const CSS = `
 /* The search box shares its row with the way of drawing what it filters.
    min-width:0 on the box, or a flex item refuses to go below its own content
    and shoves the toggle off the row instead of letting the placeholder clip. */
-.findrow { display: flex; align-items: stretch; gap: 8px; margin: 0 0 12px; }
+.findrow { display: flex; align-items: stretch; gap: 8px; margin: 0 0 var(--row-gap); }
+/* Whatever comes next, a heading or a card, starts at that distance: its own
+   top margin is for when it follows something else. */
+.findrow + *, .crumb + * { margin-top: 0; }
 /* The box gives up its fixed height so the row can be as tall as the control
    beside it needs, and stretches back to match. */
 .findrow .search { flex: 1 1 auto; min-width: 0; margin: 0; height: auto; min-height: calc(42px * var(--ui-scale)); }
@@ -1002,9 +1015,14 @@ export const CSS = `
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 12px;
+  margin: 0 0 var(--row-gap);
   min-height: calc(42px * var(--ui-scale));
   color: var(--ink-3);
+}
+/* As tall as the search row where that is one line, so what is under it starts
+   at the same height on a list, its pages, History and Settings. */
+@container list (min-width: 560.02px) {
+  .crumb { min-height: calc(max(44px, 40px * var(--ui-scale)) + 8px); }
 }
 .crumb .ic { flex: none; opacity: 0.6; }
 .crumb .up {
@@ -1432,32 +1450,60 @@ a.btn { text-decoration: none; }
 .btnrow .btn.iconly { flex: 0 0 auto; padding: 0 13px; }
 
 /* ---------- the add button ----------
-   In the header, carrying the name of what it adds. A bare plus in this slot
-   would look the same on every screen while doing something different each
-   time; the label is what makes it honest. It is last in the row, so the
-   screens with nothing to add simply leave it out and nothing else moves. */
+   In the header, a round plus that slides open to the left to say what it
+   adds. The slot keeps the circle's width whatever the button inside it does,
+   and the button hangs from the slot's right-hand edge: the plus stays under
+   the pointer, nothing beside it moves, and in a narrow window the label
+   passes over the mark rather than squeezing it. */
 
+.addslot { position: relative; flex: none; width: var(--round); height: var(--round); }
 .addbtn {
-  flex: none;
-  display: inline-flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: calc(36px * var(--ui-scale));
-  padding: 0 13px 0 10px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  height: 100%;
+  /* Its own words' width, not the slot's: left to fit, it would be held to
+     the circle it hangs from and never open. */
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-3);
+  color: var(--accent);
   font: inherit;
-  font-size: calc(13px * var(--ui-scale));
+  font-size: calc(13.5px * var(--ui-scale));
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--hover), border-color var(--hover);
 }
-.addbtn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.addbtn:active { transform: scale(0.97); }
-.addbtn .ic { flex: none; }
+.addbtn .plus { flex: none; display: grid; place-items: center; width: calc(var(--round) - 2px); height: 100%; }
+/* A column that goes from none of the label's width to all of it, so the
+   button opens by exactly as much as the words need. */
+.addbtn .slide {
+  display: grid;
+  grid-template-columns: 0fr;
+  overflow: hidden;
+  opacity: 0;
+  transition: grid-template-columns 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+.addbtn .slide > span { min-width: 0; }
+.addbtn .slide > span::before { content: ''; display: inline-block; width: 16px; }
+.addbtn:active .plus { transform: scale(0.94); }
+.addbtn:focus-visible { border-color: var(--accent); }
+.addbtn:focus-visible .slide { grid-template-columns: 1fr; opacity: 1; }
+/* Only for something that can hover. A tap would otherwise leave it open. */
+@media (hover: hover) {
+  .addbtn:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface)); border-color: var(--accent); }
+  .addbtn:hover .slide { grid-template-columns: 1fr; opacity: 1; }
+}
 
 /* ---------- forms ---------- */
 
@@ -2424,6 +2470,10 @@ a.btn { text-decoration: none; }
    two are a good way apart. */
 @container (min-width: 700px) {
   .setcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  /* The first heading in each column starts at the row's own distance from the
+     breadcrumb. In one column its margin folds into that; in a grid it would
+     be added to it. */
+  .setcols > div > .setgroup:first-child h2 { margin-top: 0; }
 }
 .setgroup h2 {
   margin: 20px 2px 8px;
@@ -2611,13 +2661,11 @@ a.btn { text-decoration: none; }
 @media (max-width: 759px) {
   :host { --ui-base: 1.09; }
 
-  /* History, Settings and the add button share the header with the menu
-     button and the mark, which is more than a phone's width holds at the
-     desktop's spacing. The two round buttons keep their full size to be hit;
-     only the air around them comes in. */
+  /* The three round buttons share the header with the menu button and the
+     mark. They keep their full size to be hit; only the air between things
+     comes in. */
   .headerinner { gap: 0; }
-  .navbtn + .navbtn { margin-left: -6px; }
-  .addbtn { padding: 0 10px 0 8px; margin-left: 4px; }
+  .addslot + .navbtn, .navbtn + .navbtn { margin-left: 6px; }
 
   /* A formatted date needs more room than half a phone's width, and it is the
      one control that cannot be truncated without becoming unreadable. Only the

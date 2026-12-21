@@ -7,6 +7,20 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.22.0
+
+### Changed
+
+- **Add, History and Settings are three round buttons.** Add comes first and is
+  just a plus. Point at it and it slides open to say what it adds: Add Routine,
+  Add Equipment, Add Animal or Add Supply.
+- **History and Settings stay put.** They used to move when the add button
+  changed its label, or was not there. Now they are in the same place on every
+  screen.
+- **The same space around the search row everywhere:** 24px above and below, on
+  every page and in both list and card view. The way back at the top of History,
+  Settings and each item's page follows it too.
+
 ## 1.21.1
 
 ### Changed

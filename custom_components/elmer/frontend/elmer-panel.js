@@ -753,13 +753,6 @@ class ElmerPanel extends HTMLElement {
   }
 
   /**
-   * The header holds navigation state and nothing else.
-   *
-   * It used to carry an add button whose meaning changed with the screen, which
-   * is a control that looks identical while doing something different each time
-   * you reach for it. Adding now lives in a fixed corner button instead.
-   */
-  /**
    * The header is the same on every screen, detail pages included. It used to
    * turn into a back arrow and the thing's name, which meant the one fixed
    * point in the panel — the Elmer mark — disappeared exactly when you had
@@ -784,25 +777,27 @@ class ElmerPanel extends HTMLElement {
       ${raw(menu)}
       <div class="brand">${raw(icon('mark', 21))}<span class="word">ELMER</span></div>
       <div class="spacer"></div>
+      ${raw(this._addButton())}
       ${raw(nav('history', 'History'))}
       ${raw(nav('settings', 'Settings'))}
-      ${raw(this._addButton())}
     </div></div>`;
   }
 
   /**
-   * The add button, in the header and labelled with what it adds.
+   * The add button: a round plus, first of the three at the header's end.
    *
-   * It carries its label rather than being a bare plus, which is what makes a
-   * control whose action changes with the screen honest: "Add Routine" and
-   * "Add Equipment" do not look like the same button. Screens with nothing to
-   * add show none, and since it is last in the row nothing else shifts.
+   * Under the pointer, or reached with the keyboard, it slides open to the left
+   * to say what it adds, since that changes with the screen. The label is
+   * there for a screen reader either way. Screens with nothing to add show
+   * none, and since History and Settings come after it, against the edge,
+   * neither of them ever moves.
    */
   _addButton() {
     const add = this._addActionFor();
     if (!add) return '';
-    return html`<button class="addbtn" data-act="${add.act}"${raw(add.id ? ` data-id="${esc(add.id)}"` : '')}
-      title="${add.label}">${raw(icon('plus', 17))}<span>${add.label}</span></button>`;
+    return html`<div class="addslot"><button class="addbtn" data-act="${add.act}"${raw(add.id ? ` data-id="${esc(add.id)}"` : '')}
+      aria-label="${add.label}"><span class="slide" aria-hidden="true"><span>${add.label}</span></span><span
+      class="plus">${raw(icon('plus', 20))}</span></button></div>`;
   }
 
   _addActionFor() {

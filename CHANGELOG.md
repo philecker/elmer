@@ -7,6 +7,14 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.21.1
+
+### Changed
+
+- In the sort menu, **Show** is now **Filter by**.
+- The filters are slimmer pills, round at the ends. They had been picking up
+  the corners of another kind of chip in Elmer.
+
 ## 1.21.0
 
 ### Changed

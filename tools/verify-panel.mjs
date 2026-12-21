@@ -175,7 +175,7 @@ async function main() {
   // under it can be read.
   const filterTo = async (p, value) => {
     if (!(await p.$('#sortmenu'))) await p.click('#sortbtn');
-    await p.click(`.sortmenu .chip[data-value="${value}"]`);
+    await p.click(`.sortmenu .fchip[data-value="${value}"]`);
     await p.keyboard.press('Escape');
     await p.waitForTimeout(30);
   };
@@ -220,7 +220,7 @@ async function main() {
   const counts = await page.evaluate(() => window.__snapshot().computed.counts);
   // The filters live in the sort menu now, each still carrying its count.
   await page.click(el('#sortbtn'));
-  const chipCounts = await page.$$eval(el('.sortmenu .chip'), (nodes) => nodes.map((n) => ({
+  const chipCounts = await page.$$eval(el('.sortmenu .fchip'), (nodes) => nodes.map((n) => ({
     tone: n.dataset.tone,
     n: Number(n.querySelector('.n').textContent),
   })));
@@ -236,12 +236,20 @@ async function main() {
     { tone: 'new', n: counts.new },
     { tone: 'ok', n: counts.ok },
   ]);
+  check('under the heading Filter by', await page.$$eval(el('.sortmenu .pophead'), (n) => n.map((h) => h.textContent.trim())),
+    ['Sort by', 'Filter by']);
+  const pill = await page.$eval(el('.sortmenu .fchip'), (n) => {
+    const r = n.getBoundingClientRect();
+    return { round: parseFloat(getComputedStyle(n).borderTopLeftRadius) >= r.height / 2, height: Math.round(r.height) };
+  });
+  ok('the filters are pills, round at the ends', pill.round, JSON.stringify(pill));
+  ok('and slimmer than the sort rows', pill.height <= 34, String(pill.height));
   check('the counting tiles are gone', await page.$$eval(el('.stat'), (n) => n.length), 0);
   check('and so is the row of filter pills', await page.$$eval(el('.pills, .pill'), (n) => n.length), 0);
   const tints = await page.evaluate(() => {
     const root = document.querySelector('elmer-panel').shadowRoot;
     const out = {};
-    for (const c of root.querySelectorAll('.chip')) out[c.dataset.tone] = getComputedStyle(c.querySelector('.n')).color;
+    for (const c of root.querySelectorAll('.fchip')) out[c.dataset.tone] = getComputedStyle(c.querySelector('.n')).color;
     return out;
   });
   ok('overdue, due and up-to-date counts are each a different colour',
@@ -727,7 +735,7 @@ async function main() {
   check('equipment sorts by name or by date',
     await page.$$eval(el('.sortmenu .opt'), (n) => n.map((o) => o.dataset.value)),
     ['name:asc', 'name:desc', 'date:asc', 'date:desc']);
-  check('and has no filters', await page.$$eval(el('.sortmenu .chip'), (n) => n.length), 0);
+  check('and has no filters', await page.$$eval(el('.sortmenu .fchip'), (n) => n.length), 0);
   await page.keyboard.press('Escape');
 
   // History and Settings are in the header, lit while you are on them, and

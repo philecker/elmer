@@ -577,14 +577,18 @@ export const CSS = `
 .opt[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
 .opt[aria-pressed="true"] .ic { color: var(--accent); }
 @media (hover: hover) { .opt:hover:not([aria-pressed="true"]) { background: var(--hover-fill); } }
-.opt:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px 6px; }
-.chip {
+.opt:focus-visible, .fchip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The filters, as pills. Their own class: .chip is already the name of the
+   fact chips and the checkbox chips elsewhere, whose corners and hover would
+   otherwise win. */
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px 8px; }
+.fchip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 30px;
   padding: 0 12px;
+  box-sizing: border-box;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: none;
@@ -592,19 +596,20 @@ export const CSS = `
   font: inherit;
   font-size: calc(12.5px * var(--ui-scale));
   font-weight: 500;
+  line-height: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.chip .n { font-family: var(--mono); font-weight: 700; color: var(--tone, var(--ink-3)); }
-.chip[data-tone="overdue"] { --tone: var(--rust); }
-.chip[data-tone="due"] { --tone: var(--brass); }
-.chip[data-tone="ok"] { --tone: var(--accent); }
-.chip[aria-pressed="true"] {
+.fchip .n { font-family: var(--mono); font-weight: 700; color: var(--tone, var(--ink-3)); }
+.fchip[data-tone="overdue"] { --tone: var(--rust); }
+.fchip[data-tone="due"] { --tone: var(--brass); }
+.fchip[data-tone="ok"] { --tone: var(--accent); }
+.fchip[aria-pressed="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 15%, var(--surface));
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong));
 }
-@media (hover: hover) { .chip:hover:not([aria-pressed="true"]) { color: var(--ink); background: var(--hover-fill); } }
+@media (hover: hover) { .fchip:hover:not([aria-pressed="true"]) { color: var(--ink); background: var(--hover-fill); } }
 .emptyact { display: flex; justify-content: center; margin: -6px 0 18px; }
 
 

@@ -151,12 +151,12 @@ function sortMenu(state, tab) {
     const counts = state.computed.counts;
     const chips = FILTERS.map(([key, label]) => {
       const n = key === 'all' ? state.rows.length : (counts[key] || 0);
-      return html`<button class="chip" data-act="filter" data-value="${key}" data-tone="${key}"
+      return html`<button class="fchip" data-act="filter" data-value="${key}" data-tone="${key}"
         aria-pressed="${state.filter === key}" aria-label="${label}: ${n} ${raw(n === 1 ? 'routine' : 'routines')}">
         ${label}<span class="n">${n}</span>
       </button>`;
     });
-    show = html`<div class="popsep"></div><div class="pophead">Show</div><div class="chips">${chips}</div>`;
+    show = html`<div class="popsep"></div><div class="pophead">Filter by</div><div class="fchips">${chips}</div>`;
   }
   return html`<div class="popmenu sortmenu" id="sortmenu" role="group" aria-label="Sort and filter">
     <div class="pophead">Sort by</div>${opts}${raw(show)}

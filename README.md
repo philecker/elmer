@@ -489,8 +489,8 @@ with no extra configuration, and nothing new is exposed to your network.
 
 ## Contributions
 
-Thanks to [@adamnorth](https://github.com/adamnorth) for the feedback that
-made Elmer better.
+Thanks [@adamnorth](https://github.com/adamnorth) for all your feedback that
+made Elmer better. 
 
 ---
 

@@ -15,7 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "custom_components", "elmer"))
@@ -142,6 +142,16 @@ def build_tasks():
                     "months": months,
                 }
             )
+
+    # Every day for two years, leap day included, against sets of months near
+    # and far apart: how early still counts turns on the gap between them, so
+    # the edge falls on a different day for each.
+    day = date(2027, 6, 1)
+    while day < date(2029, 6, 1):
+        for months in [[1], [3], [9], [4, 10], [3, 6, 9, 12], [1, 12], [3, 4], list(range(1, 13))]:
+            tasks.append({"id": f"e{len(tasks)}", "name": "x", "schedule": "months",
+                          "lastDone": day.isoformat(), "months": months})
+        day += timedelta(days=1)
 
     # Snoozed, around the fixed today of 2026-10-07: a date well ahead, the
     # day itself, the day before and after, and one long past. The boundary
@@ -316,6 +326,31 @@ def build_tasks():
         "intervalCount": 2, "intervalUnit": "months", "months": [1, 7],
     })
 
+    # A next due date set by hand: ahead of the schedule, behind it, today, the
+    # day it was last done and the day either side, and rubbish. Then the same
+    # date on every other kind, which must all ignore it, and asleep, since a
+    # snooze is measured against whatever the real date is.
+    for due_on in ["2026-09-01", "2026-08-31", "2026-09-02", "2026-10-07",
+                   "2026-10-06", "2026-10-21", "2027-09-01", "nope", "", None]:
+        for last in ["2026-09-01", "2025-12-15", None]:
+            for until in [None, "2026-10-12", "2027-12-01"]:
+                tasks.append({
+                    "id": f"o{len(tasks)}", "name": "x", "schedule": "interval",
+                    "lastDone": last, "addedOn": "2026-08-01", "intervalCount": 1,
+                    "intervalUnit": "years", "dueOn": due_on, "snoozedUntil": until,
+                })
+            for kind, extra in [
+                ("months", {"months": [11]}),
+                ("clocks", {"clocks": ["fall"]}),
+                ("date", {"onDate": "2026-11-05", "onDateYearly": True}),
+                ("date", {"onDate": "2026-11-05", "onDateYearly": False}),
+            ]:
+                tasks.append(dict(
+                    {"id": f"ok{len(tasks)}", "name": "x", "schedule": kind,
+                     "lastDone": last, "addedOn": "2026-08-01", "dueOn": due_on},
+                    **extra,
+                ))
+
     # The same routines again, paused. Pausing is a short-circuit in both
     # implementations, and a short-circuit is exactly the kind of thing that
     # gets added to one and forgotten in the other. It also pins the order:
@@ -459,7 +494,7 @@ def main() -> int:
                 f"{k}={t[k]!r}"
                 for k in ("id", "schedule", "lastDone", "intervalCount",
                           "intervalUnit", "months", "clocks", "onDate",
-                          "onDateYearly", "snoozedUntil", "paused")
+                          "onDateYearly", "dueOn", "snoozedUntil", "paused")
                 if k in t
             )
             + (f" months={t['months']}" if t.get("months") else "")

@@ -57,7 +57,8 @@ should not follow you onto a screen that has no room for it.
 every three months, every year. Anything tied to the weather does not —
 winterize the pool late one November and an interval moves it later every year
 after — so those can be anchored to **months** instead, and land in the same
-month however late you get to them. Smoke alarm batteries go on the **clock
+month however late you get to them. Done a little early, one counts for the
+month it was meant for. Smoke alarm batteries go on the **clock
 change**, spring or fall or both, on the United States dates. And anything with
 a date of its own gets one, either every year or **once only**: a job with an
 end. Once it is done it leaves the lists and lives in the history; its history
@@ -68,6 +69,12 @@ Only an interval needs to have been done before it knows anything. The other
 three know their own dates, so a routine you have never done still says when it
 is next due rather than reading as unscheduled — and an interval you have never
 done is due the day you add it, and overdue from the day after.
+
+**Just the next one, on another day.** An interval's **Next due** can be changed
+by hand, sooner or later, without touching when the job was last done — the new
+boiler that went in this December but wants its first service in September. It
+is for one time: mark it done and the interval counts on from that day. For the
+same month every year however late you get to it, use months instead.
 
 **Supplies that count themselves down.** Tell a routine what it uses — a
 filter, a bag of salt, two AA batteries — and marking it done takes them off
@@ -489,8 +496,8 @@ with no extra configuration, and nothing new is exposed to your network.
 
 ## Contributions
 
-Thanks to [@adamnorth](https://github.com/adamnorth) for the feedback that
-made Elmer better.
+Thanks [@adamnorth](https://github.com/adamnorth) for all your feedback that
+made Elmer better. 
 
 ---
 

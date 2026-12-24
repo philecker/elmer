@@ -1,7 +1,7 @@
 {
   "domain": "elmer",
   "name": "Elmer",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "documentation": "https://github.com/philecker/elmer",
   "issue_tracker": "https://github.com/philecker/elmer/issues",
   "codeowners": ["@philecker"],

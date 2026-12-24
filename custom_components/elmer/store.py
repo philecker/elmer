@@ -517,6 +517,10 @@ def normalize(raw: Any) -> dict[str, Any]:
         # snooze that never ends, since the whole point is that it expires.
         snoozed = t.get("snoozedUntil")
         item["snoozedUntil"] = snoozed if schedule.parse_day(snoozed) else None
+        # The next due date somebody chose, or nothing. The scheduler decides
+        # whether it still counts; here it only has to be a day.
+        due_on = schedule.parse_day(t.get("dueOn"))
+        item["dueOn"] = schedule.to_day(due_on) if due_on else None
         used = t.get("partsUsed") if isinstance(t.get("partsUsed"), list) else []
         item["partsUsed"] = [
             {"supplyId": u.get("supplyId"), "quantity": max(1, _int(u.get("quantity"), 1))}
@@ -893,6 +897,12 @@ class ElmerStore:
                     # the key is there, and a record that quietly lost it
                     # stopped matching its own export on the way back in.
                     t["snoozedUntil"] = None
+                    # The same goes for a next due date set by hand: it was
+                    # for this one time, and the interval takes over again.
+                    # Undo does bring that back, because it is a plan rather
+                    # than a pause, and sends the date to put back with it.
+                    due_on = schedule.parse_day(p.get("dueOn"))
+                    t["dueOn"] = schedule.to_day(due_on) if due_on else None
 
         elif kind == "part.put":
             d["supplies"] = _upsert(d["supplies"], p)
@@ -997,6 +1007,8 @@ class ElmerStore:
             "cost": cost or "",
             "recordedAt": int(time.time() * 1000),
             "previousLastDone": task.get("lastDone") or None,
+            # The date set by hand that this uses up, for Undo to put back.
+            "previousDueOn": schedule.chosen_due(task),
             "usedParts": taken,
         }
 
@@ -1018,8 +1030,15 @@ class ElmerStore:
         # it is refused rather than quietly deleting what somebody typed.
         if is_log_entry(entry):
             return None
+        # A next due date chosen since the job was marked done is newer than
+        # the one it used up, so it is the one that stays.
+        task = self.task(entry.get("taskId")) or {}
         ops: list[tuple[str, dict]] = [
-            ("routine.lastDone", {"id": entry.get("taskId"), "doneOn": entry.get("previousLastDone")})
+            ("routine.lastDone", {
+                "id": entry.get("taskId"),
+                "doneOn": entry.get("previousLastDone"),
+                "dueOn": task.get("dueOn") or entry.get("previousDueOn"),
+            })
         ]
         for u in entry.get("usedParts") or []:
             ops.append(("part.adjust", {"id": u.get("supplyId"), "delta": _int(u.get("quantity"), 0)}))

@@ -14,7 +14,7 @@ import { icon, hasIcon, EQUIPMENT_ICONS, ANIMAL_ICONS } from './icons.js';
 import {
   esc, html, raw, meter, dueText, formatDay, categoryLabel, CATEGORIES,
   INTERVAL_UNITS, intervalText, scheduleText, monthsText, MONTHS_LONG,
-  scheduleKind, CLOCK_LABELS, dayOfMonth, costText, monthSpend,
+  scheduleKind, chosenDue, addInterval, CLOCK_LABELS, dayOfMonth, costText, monthSpend,
   safeHref, asLink, linkLabel, daysBetween, MONTHS,
   SORT_FIELDS, sortDirections, sortField, sortRecords, compareText,
 } from './util.js';
@@ -1936,6 +1936,44 @@ export function newPartCard() {
   </div>`;
 }
 
+/** When an interval comes due if nobody has said otherwise. */
+export function scheduledDue({ lastDone, addedOn, intervalCount, intervalUnit }, today) {
+  if (!lastDone) return addedOn || today;
+  return addInterval(lastDone, Math.max(1, parseInt(intervalCount, 10) || 1), intervalUnit);
+}
+
+/**
+ * What the Next due field says under itself. Following the schedule, it points
+ * at the kind of schedule that suits the same time every year, since a date
+ * moved by hand is where somebody after that will have started.
+ */
+export function nextDueHint(own, scheduled, today) {
+  return own
+    ? `Set by you. The schedule says ${formatDay(scheduled, today)}. Once this is done, the next one is counted from that day.`
+    : 'Worked out from the schedule. Change it to move just the next one. For the same time every year, choose In certain months or On a date under Schedule.';
+}
+
+/**
+ * The next due date, on an interval only: the other kinds are dates already.
+ * It shows what the schedule works out to until somebody changes it, and
+ * data-own is what tells the two apart.
+ */
+function nextDueField(state, t, hidden) {
+  const today = state.computed.today;
+  const scheduled = scheduledDue({
+    lastDone: t.lastDone, addedOn: t.addedOn,
+    intervalCount: t.intervalCount || 3, intervalUnit: t.intervalUnit || 'months',
+  }, today);
+  const chosen = chosenDue({ ...t, schedule: 'interval' });
+  return html`<div class="field" data-sched="interval"${hidden}>
+      <label for="f-nextDue">Next due</label>
+      <input id="f-nextDue" name="nextDue" type="date" value="${chosen || scheduled || ''}"
+        data-added="${t.addedOn || ''}" data-own="${chosen ? '1' : ''}" aria-describedby="f-nextDue-hint">
+      <div class="hint" id="f-nextDue-hint">${nextDueHint(Boolean(chosen), scheduled, today)}</div>
+      <button type="button" class="linkbtn" data-act="use-schedule"${raw(chosen ? '' : ' hidden')}>${raw(icon('undo', 14))}Use schedule</button>
+    </div>`;
+}
+
 export function routineForm(state, task, equipmentId) {
   const t = task || {};
   const eqId = t.equipmentId || equipmentId || '';
@@ -2005,7 +2043,7 @@ export function routineForm(state, task, equipmentId) {
           <span>${short}</span>
         </label>`)}
       </div>
-      <div class="hint">Due on the first of each month you pick, every year. Pick more than one for something you do twice a year. Warn-ahead under Settings is what gives you notice before the month arrives.</div>
+      <div class="hint">Due on the first of each month you pick, every year. Done a little early, it counts for that month. Pick more than one for something you do twice a year. Warn-ahead under Settings is what gives you notice before the month arrives.</div>
     </div>
     <!-- The clock changes, which is when everyone is told to see to the
          smoke alarms. Both can be ticked, because that is the job: one
@@ -2038,6 +2076,7 @@ export function routineForm(state, task, equipmentId) {
       <input id="f-lastDone" name="lastDone" type="date" data-optional value="${t.lastDone || ''}">
       <div class="hint">Leave this empty if you have never done it. Elmer then counts from the day the routine was added: one on an interval is due that day, and one on months, a clock change or a date comes due at the next one.</div>
     </div>
+    ${raw(nextDueField(state, t, show('interval')))}
     <div class="field">
       <label for="f-pickpart">Supplies this uses</label>
       <select id="f-pickpart" data-act="pick-part" aria-label="Add a supply this routine uses">
@@ -2200,7 +2239,7 @@ export function logForm(state, taskId) {
   return html`<div class="card"><dl class="facts">
       ${raw(eq ? `<div><dt>${isAnimal(eq) ? 'Animal' : 'Equipment'}</dt><dd>${esc(eq.name)}</dd></div>` : '')}
       <div><dt>Last done</dt><dd>${raw(task.lastDone ? esc(formatDay(task.lastDone, state.computed.today)) : 'Never')}</dd></div>
-      ${raw(st.due ? `<div><dt>Due</dt><dd>${esc(formatDay(st.due, state.computed.today))}</dd></div>` : '')}
+      ${raw(st.due ? `<div><dt>Due</dt><dd>${esc(formatDay(st.due, state.computed.today))}${st.due === chosenDue(task) ? ' · Set by you' : ''}</dd></div>` : '')}
       ${raw(st.status === 'done' ? '<div><dt>Due</dt><dd>Finished. This one does not come round again.</dd></div>' : '')}
       ${raw(eq && eq.partNumber ? `<div><dt>Part number</dt><dd>${esc(eq.partNumber)}</dd></div>` : '')}
     </dl></div>

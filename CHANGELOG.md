@@ -7,6 +7,32 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.23.0
+
+### Added
+
+- **Next due can be changed by hand.** A routine that runs on an interval has a
+  **Next due** field under Last done. It shows what the schedule works out to;
+  change it to bring the next one forward or put it off. Last done and the
+  history are not touched.
+- It is for one time. Mark the routine done and the interval counts on from
+  that day, so a yearly service moved from December to September stays around
+  September. Undo puts the date back.
+- The routine says **Set by you** beside a date you chose, and **Use schedule**
+  in the form goes back to the one it would have had.
+- The list, sensors and Home Assistant calendar all follow the new date.
+  Choosing one for a snoozed routine ends the snooze.
+
+### Fixed
+
+- **A routine set to certain months no longer comes straight back when you do
+  it early.** A September job done on 28 August came due again on 1 September.
+  Now it counts for that September and is next due a year later. Up to a month
+  early counts; when the months you picked are close together it is less, about
+  a week for a job done every month, so one done late never skips the next.
+  This applies to dates already saved, so a routine you did early may move to
+  its next month when you update.
+
 ## 1.22.0
 
 ### Changed

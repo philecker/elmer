@@ -551,17 +551,32 @@ async def main() -> int:
         got = store_mod.normalize({"tasks": [{"id": "t", "months": given}]})["tasks"][0]["months"]
         check(f"months {given!r} normalise to {want}", got, want)
 
-    seasonal = {"id": "t", "lastDone": "2026-09-20", "months": [10],
+    seasonal = {"id": "t", "lastDone": "2026-06-20", "months": [10],
                 "intervalCount": 3, "intervalUnit": "months"}
     check("a month anchor beats the interval beside it",
           schedule.next_due(seasonal), "2026-10-01")
     check("and the interval is used again once the months go",
-          schedule.next_due(dict(seasonal, months=[])), "2026-12-20")
+          schedule.next_due(dict(seasonal, months=[])), "2026-09-20")
     # The point of the whole feature: doing it late must not move next year.
     check("doing it late in the month does not drag next year later",
           schedule.next_due(dict(seasonal, lastDone="2026-10-29")), "2027-10-01")
     check("and doing it early does not either",
           schedule.next_due(dict(seasonal, lastDone="2026-10-01")), "2027-10-01")
+    # Done just ahead of its month, it was done for that month. It used to come
+    # due again days later.
+    def after(done, *months):
+        return schedule.next_due(dict(seasonal, months=list(months), lastDone=done))
+    check("done in late August, September's is done", after("2027-08-28", 9), "2028-09-01")
+    check("so is one done at the start of August", after("2027-08-01", 9), "2028-09-01")
+    check("but not one done in July", after("2027-07-31", 9), "2027-09-01")
+    check("nor a boiler serviced the December before", after("2026-12-15", 9), "2027-09-01")
+    check("it works across the new year", after("2026-12-20", 1), "2028-01-01")
+    check("twice a year, the other one is next", after("2027-03-20", 4, 10), "2027-10-01")
+    every = range(1, 13)
+    check("every month, one done late does not skip the next", after("2027-08-20", *every), "2027-09-01")
+    check("and one done a few days early counts", after("2027-08-28", *every), "2027-10-01")
+    check("never done, added in late August, September is still due",
+          schedule.next_due(dict(seasonal, months=[9], lastDone=None, addedOn="2027-08-28")), "2027-09-01")
     check("twice a year alternates",
           schedule.next_due(dict(seasonal, months=[4, 10], lastDone="2026-04-15")),
           "2026-10-01")
@@ -783,6 +798,36 @@ async def main() -> int:
     check("marking it done wakes it", s.task("t3")["snoozedUntil"], None)
     check("and the key is still there to be exported",
           "snoozedUntil" in s.task("t3"), True)
+
+    # --- a next due date set by hand ----------------------------------------
+    # For one time only: doing the job uses it up and the interval counts on
+    # from the day it was done. Undo puts it back.
+    for given, want in [("2027-09-01", "2027-09-01"), ("nope", None), ("", None), (None, None), ([1], None)]:
+        got = store_mod.normalize({"tasks": [{"id": "t", "dueOn": given}]})["tasks"][0]
+        check(f"dueOn {given!r} normalises to {want!r}", got["dueOn"], want)
+    boiler = {"id": "t4", "name": "Service boiler", "schedule": "interval", "lastDone": "2026-12-15",
+              "intervalCount": 1, "intervalUnit": "years"}
+    await s.async_apply([("routine.put", boiler)])
+    check("a yearly routine follows its interval", schedule.next_due(s.task("t4")), "2027-12-15")
+    await s.async_apply([("routine.put", {"id": "t4", "dueOn": "2027-09-01"})])
+    check("a date set by hand moves it", schedule.next_due(s.task("t4")), "2027-09-01")
+    check("and leaves the record alone", s.task("t4")["lastDone"], "2026-12-15")
+    check("it survives an export", store_mod.normalize(json.loads(json.dumps(s.export())))["tasks"][-1]["dueOn"]
+          if s.data["tasks"][-1]["id"] == "t4" else None, "2027-09-01")
+    done = await s.async_complete("t4", done_on="2027-09-10")
+    check("done, the interval counts from that day", schedule.next_due(s.task("t4")), "2028-09-10")
+    check("and the date is used up", s.task("t4")["dueOn"], None)
+    await s.async_undo(done["id"])
+    check("undo puts the date back", [s.task("t4")["lastDone"], s.task("t4")["dueOn"]], ["2026-12-15", "2027-09-01"])
+    done = await s.async_complete("t4", done_on="2027-08-20")
+    check("done early, it does not come straight back", schedule.next_due(s.task("t4")), "2028-08-20")
+    await s.async_apply([("routine.put", {"id": "t4", "dueOn": "2028-03-01"})])
+    await s.async_undo(done["id"])
+    check("undo keeps a newer date chosen since", s.task("t4")["dueOn"], "2028-03-01")
+    await s.async_apply([("routine.put", {"id": "t4", "lastDone": "2028-03-01"})])
+    check("a date the work has caught up with is over", schedule.next_due(s.task("t4")), "2029-03-01")
+    plain = await s.async_complete("t4", done_on="2028-04-01")
+    check("and is not remembered as one used up", plain["previousDueOn"], None)
 
     # --- history stays newest-first --------------------------------------
     s = new_store()

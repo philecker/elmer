@@ -56,6 +56,9 @@ SCHEDULE_KINDS = ("interval", "months", "clocks", "date")
 # saving, so anyone it does not fit has the specific-date option instead.
 CLOCKS = ("spring", "fall")
 
+# How long before its month a routine can be done and still count for it.
+EARLY_DAYS = 31
+
 
 def parse_day(iso: Any) -> date | None:
     """``"2026-03-14"`` to a date, or None for anything unusable.
@@ -274,8 +277,31 @@ def finished(task: dict) -> bool:
     )
 
 
+def chosen_due(task: dict) -> str | None:
+    """The next due date somebody set by hand, while it still means anything.
+
+    Only an interval has one. The other three kinds are dates already, and a
+    November routine pulled forward to September would come due again that
+    same November the moment it was done.
+
+    It has to be after the last time the job was done. Marking a routine done
+    clears it, but Last done can also be typed into the form or arrive in a
+    file, and a date the work has already caught up with is a promise kept:
+    left in force it would call something overdue that was just seen to.
+    """
+    if not task or schedule_kind(task) != "interval":
+        return None
+    chosen = parse_day(task.get("dueOn"))
+    if chosen is None:
+        return None
+    last = parse_day(task.get("lastDone"))
+    if last is not None and chosen <= last:
+        return None
+    return to_day(chosen)
+
+
 def next_seasonal(months: Any, last_done: Any, inclusive: bool = False) -> str | None:
-    """The first of the next chosen month, strictly after ``last_done``.
+    """The first of the next chosen month still to do after ``last_done``.
 
     A month-anchored routine does not drift. An interval walks forward from
     whenever you happened to do it, so winterizing in late November one year
@@ -285,18 +311,39 @@ def next_seasonal(months: Any, last_done: Any, inclusive: bool = False) -> str |
     because the month is the whole of what was asked for. The warn-ahead
     setting is what gives the lead time to act on it.
 
-    ``months`` arrives sorted and within 1-12 from the store, so the first
-    candidate found scanning this year and then the next is the right one.
+    Done a little before its month, a routine has been done *for* that month:
+    a boiler serviced on 28 August is not due again on 1 September. Up to
+    EARLY_DAYS before counts, but never more than a quarter of the way back to
+    the month before it on the list. Without that, a job done every month and
+    seen to late in August would be taken for September's and skip it.
+
+    Never done (``inclusive``), nothing is early: the date passed in is the
+    day the routine was added, not a day anybody did the job.
+
+    ``months`` arrives sorted and within 1-12 from the store, so the
+    candidates below are in order as they come.
     """
     d = parse_day(last_done)
     if d is None or not months:
         return None
-    for year in (d.year, d.year + 1):
+    before: date | None = None
+    after: list[date] = []
+    # A year back for the one before, and two ahead because the next one can
+    # be January and be the one that was done early.
+    for year in range(max(1, d.year - 1), min(9999, d.year + 2) + 1):
         for month in months:
             candidate = date(year, int(month), 1)
             if candidate > d or (inclusive and candidate == d):
-                return to_day(candidate)
-    return None
+                after.append(candidate)
+            else:
+                before = candidate
+    if not after:
+        return None
+    if not inclusive and before is not None and len(after) > 1:
+        early = min(EARLY_DAYS, (after[0] - before).days // 4)
+        if (after[0] - d).days <= early:
+            return to_day(after[1])
+    return to_day(after[0])
 
 
 def next_due(task: dict) -> str | None:
@@ -309,8 +356,12 @@ def next_due(task: dict) -> str | None:
     never done is due on the day it was added: it is a job that wants doing,
     and from that day it can fall behind like any other.
 
+    An interval can also have had its next date set by hand, and then that is
+    the answer until the job is done (see chosen_due()).
+
     Done once, the next occurrence is the first strictly after that date —
-    otherwise marking something done would leave it due the same day. Never
+    otherwise marking something done would leave it due the same day — and on
+    months, one done just ahead of its month counts for it (next_seasonal()). Never
     done, the day it was added counts, so a routine added on the first of
     the month it names is due that same day.
     """
@@ -322,6 +373,9 @@ def next_due(task: dict) -> str | None:
     from_day = anchor(task)
 
     if kind == "interval":
+        chosen = chosen_due(task)
+        if chosen:
+            return chosen
         if not last:
             # Never done: due since the day it was added, and ageing from
             # there. It reads as due on day one, exactly as before, and now

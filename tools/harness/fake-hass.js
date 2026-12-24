@@ -47,15 +47,23 @@ function daysBetween(a, b) {
 function nextSeasonal(months, lastDone, inclusive = false) {
   const d = parseDay(lastDone);
   if (!d || !months || !months.length) return null;
-  for (const year of [d.getFullYear(), d.getFullYear() + 1]) {
+  let before = null;
+  const after = [];
+  for (let year = d.getFullYear() - 1; year <= d.getFullYear() + 2; year += 1) {
     for (const month of months) {
       const candidate = new Date(year, Number(month) - 1, 1, 12, 0, 0, 0);
-      if (candidate > d || (inclusive && candidate.getTime() === d.getTime())) {
-        return toDay(candidate);
-      }
+      if (candidate > d || (inclusive && candidate.getTime() === d.getTime())) after.push(candidate);
+      else before = candidate;
     }
   }
-  return null;
+  if (!after.length) return null;
+  // Done a little before its month, it was done for that month: up to 31 days,
+  // and never more than a quarter of the way back to the one before.
+  if (!inclusive && before && after.length > 1) {
+    const early = Math.min(31, Math.floor(daysBetween(toDay(before), toDay(after[0])) / 4));
+    if (daysBetween(toDay(d), toDay(after[0])) <= early) return toDay(after[1]);
+  }
+  return toDay(after[0]);
 }
 
 // United States rules, mirroring CLOCKS and clock_change in schedule.py:
@@ -123,6 +131,15 @@ function finished(task) {
   return !!task && scheduleKind(task) === 'date' && !isYearly(task) && !!task.lastDone;
 }
 
+/** Mirrors chosen_due in schedule.py: a next due date set by hand. */
+function chosenDue(task) {
+  if (!task || scheduleKind(task) !== 'interval') return null;
+  const chosen = parseDay(task.dueOn);
+  if (!chosen) return null;
+  const last = parseDay(task.lastDone);
+  return last && chosen <= last ? null : toDay(chosen);
+}
+
 /** Mirrors next_due in schedule.py. */
 function nextDue(task) {
   if (!task) return null;
@@ -130,6 +147,8 @@ function nextDue(task) {
   const last = task.lastDone;
   const from = anchorFor(task);
   if (kind === 'interval') {
+    const chosen = chosenDue(task);
+    if (chosen) return chosen;
     // Never done: due since the day it was added, and ageing from there.
     if (!last) return from;
     return addInterval(last, task.intervalCount, task.intervalUnit);
@@ -427,7 +446,7 @@ function applyOp(kind, p) {
   else if (kind === 'routine.lastDone') {
     const t = data.tasks.find((x) => x.id === p.id);
     // Doing the job ends a snooze, mirroring apply_op in store.py.
-    if (t) { t.lastDone = p.doneOn; t.snoozedUntil = null; }
+    if (t) { t.lastDone = p.doneOn; t.snoozedUntil = null; t.dueOn = p.dueOn || null; }
   } else if (kind === 'part.put') upsert(data.supplies, p);
   else if (kind === 'part.delete') data.supplies = data.supplies.filter((s) => s.id !== p.id);
   else if (kind === 'part.adjust') {
@@ -627,6 +646,7 @@ const connection = {
         cost: msg.cost || '',
         recordedAt: Date.now(),
         previousLastDone: task.lastDone || null,
+        previousDueOn: chosenDue(task),
         usedParts: taken,
       };
       applyOp('routine.lastDone', { id: msg.taskId, doneOn });
@@ -671,7 +691,12 @@ const connection = {
       // Mirrors the store: a log entry is not a completion, so there is
       // nothing to undo.
       if (!entry || (entry.kind === 'entry' && !entry.taskId)) throw { code: 'not_found', message: 'No such history entry' };
-      applyOp('routine.lastDone', { id: entry.taskId, doneOn: entry.previousLastDone });
+      const undone = data.tasks.find((t) => t.id === entry.taskId) || {};
+      applyOp('routine.lastDone', {
+        id: entry.taskId,
+        doneOn: entry.previousLastDone,
+        dueOn: undone.dueOn || entry.previousDueOn,
+      });
       for (const u of entry.usedParts || []) applyOp('part.adjust', { id: u.supplyId, delta: u.quantity });
       applyOp('log.remove', { id: msg.logId });
       notify();
@@ -733,7 +758,7 @@ panel.hass = {
   user: { is_admin: true, name: 'Phil' },
 };
 panel.narrow = params.get('narrow') === '1';
-panel.panel = { config: { version: '1.22.0' } };
+panel.panel = { config: { version: '1.23.0' } };
 document.body.appendChild(panel);
 
 // Handles the panel's request to open Home Assistant's sidebar, which proves

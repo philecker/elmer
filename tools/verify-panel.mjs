@@ -1659,6 +1659,111 @@ async function main() {
       return [t.schedule, t.onDate, t.onDateYearly, (st.due || '').slice(5)];
     }), ['date', '2027-12-25', true, '12-25']);
 
+  // --- next due, set by hand -----------------------------------------------
+  {
+    const dueField = () => page.evaluate(() => {
+      const root = document.querySelector('elmer-panel').shadowRoot;
+      const i = root.querySelector('.sheet input[name="nextDue"]');
+      const f = i.closest('.field');
+      return { value: i.value, shown: f.offsetHeight > 0, hint: f.querySelector('.hint').textContent.trim(),
+        reset: f.querySelector('[data-act="use-schedule"]').offsetHeight };
+    });
+    const stored = () => page.evaluate(() => {
+      const s = window.__snapshot();
+      const t = s.tasks.find((x) => x.name === 'Service Boiler');
+      return { id: t.id, last: t.lastDone, dueOn: t.dueOn, due: s.computed.states[t.id].due, until: t.snoozedUntil || null };
+    });
+    const openForm = async () => {
+      const { id } = await stored();
+      await page.click(el(`[data-act="routine"][data-id="${id}"]`));
+      await page.waitForSelector(el('.sheet [data-act="edit-routine"]'));
+      const due = await page.$$eval(el('.sheet .facts div'), (n) => n.map((x) => x.textContent).find((x) => x.startsWith('Due')));
+      await page.click(el('.sheet [data-act="edit-routine"]'));
+      await page.waitForSelector(el('.sheet input[name="nextDue"]'));
+      return due;
+    };
+    const save = async () => { await page.click(el('.sheet [data-act="save-routine"]')); await page.waitForTimeout(260); };
+    const set = (name, value) => page.fill(el(`.sheet input[name="${name}"]`), value);
+
+    // Its arithmetic is a copy of the scheduler's, so hold it to that.
+    const drift = await page.evaluate(async () => {
+      const { addInterval } = await import('/custom_components/elmer/frontend/util.js');
+      return [['2024-02-29', 1, 'years'], ['2027-01-31', 1, 'months'], ['2028-01-31', 1, 'months'], ['2026-12-15', 14, 'months'],
+        ['2026-10-31', 2, 'weeks'], ['2026-03-07', 1, 'days'], ['2026-08-31', 6, 'months'], ['', 1, 'months']]
+        .map((a) => addInterval(...a));
+    });
+    check('the form counts intervals the way the scheduler does', drift,
+      ['2025-03-01', '2027-02-28', '2028-02-29', '2028-02-15', '2026-11-14', '2026-03-08', '2027-02-28', null]);
+
+    await goTo(page, 'routines');
+    await page.waitForTimeout(80);
+    await page.click(el('.addbtn'));
+    await page.waitForSelector(el('.sheet input[name="nextDue"]'));
+    await set('name', 'service boiler');
+    await set('intervalCount', '1');
+    await page.selectOption(el('.sheet select[name="intervalUnit"]'), 'years');
+    await set('lastDone', '2026-12-15');
+    let f = await dueField();
+    check('next due follows the schedule as it is typed', [f.value, f.shown, f.reset], ['2027-12-15', true, 0]);
+    await page.selectOption(el('.sheet [data-act="pick-schedule"]'), 'months');
+    check('it is only there for an interval', (await dueField()).shown, false);
+    await page.selectOption(el('.sheet [data-act="pick-schedule"]'), 'interval');
+
+    await set('nextDue', '2027-09-01');
+    f = await dueField();
+    ok('changed, it says so and what the schedule says', f.hint.startsWith('Set by you. The schedule says 15 Dec 2027.'), f.hint);
+    ok('and offers the way back, big enough to press', f.reset >= 44, String(f.reset));
+    await shot(page, 'next-due.png');
+    await set('intervalCount', '2');
+    check('it stays put when the interval changes', (await dueField()).value, '2027-09-01');
+    await set('intervalCount', '1');
+    await save();
+    let t = await stored();
+    check('saved, it is due then and the record is untouched', [t.last, t.dueOn, t.due], ['2026-12-15', '2027-09-01', '2027-09-01']);
+
+    check('the routine says whose date it is', await openForm(), 'Due1 Sep 2027 · Set by you');
+    check('and the form opens on it', (await dueField()).value, '2027-09-01');
+    await set('nextDue', '2026-12-01');
+    await save();
+    ok('a date before Last done is refused', (await page.$eval(el('.toast'), (n) => n.textContent)).includes('after Last done'));
+    await page.click(el('.sheet [data-act="use-schedule"]'));
+    f = await dueField();
+    check('Use schedule goes back to it', [f.value, f.reset], ['2027-12-15', 0]);
+    await set('nextDue', '2027-09-01');
+    await set('lastDone', '2027-09-10');
+    check('Last done moved past it, the schedule takes over', (await dueField()).value, '2028-09-10');
+    await set('lastDone', '2026-12-15');
+    await set('nextDue', '');
+    await page.focus(el('.sheet input[name="name"]'));
+    check('emptied, it goes back to the schedule', (await dueField()).value, '2027-12-15');
+    await save();
+    t = await stored();
+    check('and nothing is stored for it', [t.dueOn, t.due], [null, '2027-12-15']);
+
+    // Asleep past the date just chosen, the snooze would hide it.
+    await page.evaluate((id) => window.__panel.hass.connection.sendMessagePromise({ type: 'elmer/apply', ops: [{ kind: 'routine.put', payload: { id, snoozedUntil: '2028-01-01' } }] }), t.id);
+    await page.waitForTimeout(120);
+    await openForm();
+    await set('nextDue', '2027-09-01');
+    await save();
+    t = await stored();
+    check('a new date ends a snooze', [t.until, t.due], [null, '2027-09-01']);
+
+    // Done and undone through the panel's own messages.
+    const cycle = await page.evaluate(async (id) => {
+      const due = () => window.__snapshot().computed.states[id].due;
+      await window.__panel.hass.connection.sendMessagePromise({ type: 'elmer/complete', taskId: id, doneOn: '2027-09-10' });
+      const after = due();
+      const log = window.__snapshot().log.find((l) => l.taskId === id);
+      await window.__panel.hass.connection.sendMessagePromise({ type: 'elmer/undo', logId: log.id });
+      const back = due();
+      await window.__panel.hass.connection.sendMessagePromise({ type: 'elmer/apply', ops: [{ kind: 'routine.delete', payload: { id } }] });
+      return [after, back];
+    }, t.id);
+    check('done, the year counts from that day; undone, the date is back', cycle, ['2028-09-10', '2027-09-01']);
+    await page.waitForTimeout(120);
+  }
+
   // --- a one-time routine finished from the form ---------------------------
   // Done means it lives in the history and nowhere else. Typed into the form,
   // the Last done has no history entry behind it, so saving records one —

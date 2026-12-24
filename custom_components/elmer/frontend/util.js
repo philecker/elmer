@@ -449,6 +449,34 @@ export function addDays(iso, n) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/**
+ * Mirrors add_interval in schedule.py, for the routine form alone: it says
+ * when a schedule would come due while the schedule is still being typed, and
+ * the store only works that out once it is saved. Months stop at the end of a
+ * shorter month and years do not, as there.
+ */
+export function addInterval(iso, count, unit) {
+  const d = parse(iso);
+  if (!d) return null;
+  const n = Math.trunc(Number(count)) || 0;
+  if (unit === 'days' || unit === 'weeks') return addDays(iso, unit === 'weeks' ? n * 7 : n);
+  if (unit === 'years') {
+    d.setFullYear(d.getFullYear() + n);
+  } else {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + n);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  }
+  return addDays(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, 0);
+}
+
+/** Mirrors chosen_due in schedule.py: a next due date set by hand. */
+export function chosenDue(task) {
+  if (!task || !task.dueOn || scheduleKind(task) !== 'interval') return null;
+  return task.lastDone && task.dueOn <= task.lastDone ? null : task.dueOn;
+}
+
 /** Days between two ISO days, parsed at noon so daylight saving cannot shift it. */
 export function daysBetween(fromIso, toIso) {
   const a = parse(fromIso);

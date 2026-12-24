@@ -662,6 +662,7 @@ export const CSS = `
   -webkit-tap-highlight-color: transparent;
 }
 .linkbtn:hover { color: var(--ink); }
+.linkbtn[hidden] { display: none; }
 
 /* The search box shares its row with the way of drawing what it filters.
    min-width:0 on the box, or a flex item refuses to go below its own content

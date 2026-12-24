@@ -25,6 +25,7 @@ import {
   partRow, partOptions, newPartCard, linkRow, pairRow, groupForm, routineActions,
   attachmentSheet, attachmentPath, ATTACH_MAX,
   entryForm, isLogEntry, logName,
+  scheduledDue, nextDueHint,
 } from './views.js';
 
 
@@ -1123,6 +1124,7 @@ class ElmerPanel extends HTMLElement {
     if (typed && typed.name === 'speciesNew' && typed.closest && typed.closest('.sheet')) {
       this._speciesChanged(typed.value, typed);
     }
+    this._dueChanged(typed);
     // How many of a supply a routine is about to use, as it is changed.
     const line = typed && typed.closest && typed.closest('.useline');
     if (line) {
@@ -1224,6 +1226,48 @@ class ElmerPanel extends HTMLElement {
     if (el && el.dataset && 'titlecase' in el.dataset && el.value) {
       el.value = titleCase(el.value);
     }
+    // Emptied, Next due goes back to the schedule — but not until you leave
+    // it, since a date half typed reads as empty too.
+    if (el && el.name === 'nextDue' && !el.value) this._useSchedule();
+  }
+
+  /** What the schedule in the open form works out to, as it stands. */
+  _formSchedule(next) {
+    const f = this._fields();
+    return scheduledDue({
+      lastDone: f.lastDone,
+      addedOn: next.dataset.added,
+      intervalCount: f.intervalCount,
+      intervalUnit: f.intervalUnit,
+    }, this.state.computed.today);
+  }
+
+  /**
+   * Keep Next due true to the form around it. Following the schedule, it moves
+   * as the interval or Last done does; set by hand, it stays where it was put,
+   * unless Last done is moved to or past it — then that job has been done.
+   */
+  _dueChanged(el) {
+    if (!el || !['nextDue', 'lastDone', 'intervalCount', 'intervalUnit'].includes(el.name)) return;
+    const next = this.shadowRoot.querySelector('.sheet input[name="nextDue"]');
+    if (!next) return;
+    if (el === next) next.dataset.own = next.value ? '1' : '';
+    else if (el.name === 'lastDone' && el.value && next.value <= el.value) next.dataset.own = '';
+    const scheduled = this._formSchedule(next);
+    const own = Boolean(next.dataset.own);
+    if (!own && el !== next) next.value = scheduled || '';
+    const field = next.closest('.field');
+    field.querySelector('.hint').textContent = nextDueHint(own, scheduled, this.state.computed.today);
+    field.querySelector('[data-act="use-schedule"]').hidden = !own;
+  }
+
+  /** Forget a date set by hand and show the schedule's own. */
+  _useSchedule() {
+    const next = this.shadowRoot.querySelector('.sheet input[name="nextDue"]');
+    if (!next) return;
+    next.value = this._formSchedule(next) || '';
+    next.dataset.own = '';
+    this._dueChanged(this.shadowRoot.querySelector('.sheet input[name="intervalCount"]'));
   }
 
   /**
@@ -1465,6 +1509,9 @@ class ElmerPanel extends HTMLElement {
         return;
       case 'save-equipment':
         this._saveEquipment(id);
+        return;
+      case 'use-schedule':
+        this._useSchedule();
         return;
       case 'save-routine':
         this._saveRoutine(id);
@@ -2034,6 +2081,18 @@ class ElmerPanel extends HTMLElement {
       return this._flash('Pick a date, or choose another schedule.', 'error');
     }
 
+    // Kept only when it is somebody's own date. One that matches the schedule
+    // is the schedule, and stored it would stop following it.
+    const next = this.shadowRoot.querySelector('.sheet input[name="nextDue"]');
+    let dueOn = null;
+    if (kind === 'interval' && next && next.dataset.own && next.value
+      && next.value !== this._formSchedule(next)) {
+      if (f.lastDone && next.value <= f.lastDone) {
+        return this._flash('Next due has to be after Last done.', 'error');
+      }
+      dueOn = next.value;
+    }
+
     const partsUsed = [];
     for (const [key, value] of Object.entries(f)) {
       if (!key.startsWith('part:')) continue;
@@ -2099,6 +2158,7 @@ class ElmerPanel extends HTMLElement {
       onDate: f.onDate || null,
       onDateYearly: f.onDateYearly !== '0',
       lastDone: f.lastDone || null,
+      dueOn,
       partsUsed,
       // Nothing about pausing here on purpose. A put patches by id rather
       // than replacing, so a field the form does not carry survives the save
@@ -2106,6 +2166,10 @@ class ElmerPanel extends HTMLElement {
       // quietly starting it counting again. There is a test on that, because
       // it is a property of the store rather than of this form.
     };
+    // A new date picked for a routine that is asleep is the later word on when
+    // it is due, and a snooze running past it would hide it.
+    const was = id ? this.data.tasks.find((t) => t.id === id) : null;
+    if (dueOn && was && was.dueOn !== dueOn) record.snoozedUntil = null;
     // The supplies first, so the routine never names one that is not there.
     const ops = [...supplyOps, { kind: 'routine.put', payload: record }];
 

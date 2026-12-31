@@ -7,6 +7,16 @@ available is the body of the GitHub release, in the Marketplace as it was in
 HACS. This is here for anyone reading the repository, and the release bodies
 are written from it.
 
+## 1.23.1
+
+### Changed
+
+- **It is easier to see that routines are filtered.** The whole sort
+  button takes the filter's own colour: red for Overdue, amber for Due soon,
+  green for Up to date. It used to show a small green dot.
+- **The overdue count is gone from the list button and its menu.** It is still
+  beside Overdue in the sort menu.
+
 ## 1.23.0
 
 ### Added

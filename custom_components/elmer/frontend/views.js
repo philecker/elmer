@@ -120,16 +120,11 @@ export function sortValue(state, tab) {
   return `name:${s.sortPartsDir === 'desc' ? 'desc' : 'asc'}`;
 }
 
-function overdueBadge(state) {
-  const n = state.computed.counts.overdue;
-  return n > 0 ? `<span class="badge" aria-label="${n} overdue">${n > 99 ? '99+' : n}</span>` : '';
-}
-
 /** What to show: one of the four lists. */
 function listMenu(state, tab) {
   const opts = listTabs(state).map(([key, label, ic]) => html`<button class="opt" data-act="tab"
     data-value="${key}" aria-pressed="${key === tab}">
-    ${raw(icon(ic, 18))}<span class="optlabel">${label}</span>${raw(key === 'routines' ? overdueBadge(state) : '')}
+    ${raw(icon(ic, 18))}<span class="optlabel">${label}</span>
     ${raw(key === tab ? icon('check', 16) : '')}
   </button>`);
   return html`<div class="popmenu" id="listmenu" role="group" aria-label="Show">${opts}</div>`;
@@ -178,7 +173,11 @@ export function findRow(state, tab, placeholder) {
     title="${esc(label)}">${icon(glyph, 17)}</button>`;
   const [, label, ic] = LIST_TABS.find(([key]) => key === tab) || LIST_TABS[0];
   const open = state.menu || '';
-  const filtered = tab === 'routines' && state.filter !== 'all';
+  // Which filter is on, if one is. The menu holding it is shut, so the button
+  // takes on that filter's own colour and says its name.
+  const filter = tab === 'routines' && state.filter !== 'all'
+    ? FILTERS.find(([key]) => key === state.filter) : null;
+  const sortLabel = filter ? `Sort and filter, showing ${filter[1]}` : 'Sort and filter';
 
   return html`<div class="findrow">
     ${raw(searchBox(state, placeholder))}
@@ -186,15 +185,15 @@ export function findRow(state, tab, placeholder) {
       <button class="tool listbtn" id="listbtn" data-act="popover" data-menu="list"
         aria-haspopup="true" aria-expanded="${open === 'list'}" aria-controls="listmenu"
         aria-label="Showing ${label}. Show something else">
-        ${raw(icon(ic, 18))}<span class="toollabel">${label}</span>${raw(overdueBadge(state))}${raw(icon('down', 15))}
+        ${raw(icon(ic, 18))}<span class="toollabel">${label}</span>${raw(icon('down', 15))}
       </button>
       ${raw(open === 'list' ? listMenu(state, tab) : '')}
     </div>
     <div class="pop">
       <button class="tool sortbtn" id="sortbtn" data-act="popover" data-menu="sort"
         aria-haspopup="true" aria-expanded="${open === 'sort'}" aria-controls="sortmenu"
-        aria-label="${filtered ? 'Sort and filter, filtered' : 'Sort and filter'}" title="Sort and filter">
-        ${raw(icon('sort', 18))}${raw(filtered ? '<span class="on" aria-hidden="true"></span>' : '')}${raw(icon('down', 15))}
+        aria-label="${sortLabel}" title="${sortLabel}"${raw(filter ? ` data-filter="${esc(filter[0])}"` : '')}>
+        ${raw(icon('sort', 18))}${raw(icon('down', 15))}
       </button>
       ${raw(open === 'sort' ? sortMenu(state, tab) : '')}
     </div>

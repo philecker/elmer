@@ -714,10 +714,33 @@ async function main() {
   check('by due date the status headings come back', (await listed()).heads, ['Overdue', 'Due soon', 'Up to date']);
 
   // A filter that is on shows on the button, since the menu holding it is shut.
-  await filterTo(page, 'overdue');
-  ok('a filter that is on marks the sort button', Boolean(await page.$(el('#sortbtn .on'))));
-  await filterTo(page, 'overdue');
-  check('and the mark goes when it is off', await page.$(el('#sortbtn .on')), null);
+  const mark = () => page.evaluate(() => {
+    const root = document.querySelector('elmer-panel').shadowRoot;
+    const b = root.querySelector('#sortbtn');
+    const probe = (v) => { const s = document.createElement('i'); s.style.color = `var(${v})`; b.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
+    return { on: b.dataset.filter || '', label: b.getAttribute('aria-label'), color: getComputedStyle(b).color,
+      tones: { overdue: probe('--rust'), due: probe('--brass'), ok: probe('--accent') },
+      icon: b.querySelector('.ic').innerHTML, width: Math.round(b.getBoundingClientRect().width) };
+  });
+  await page.mouse.move(0, 0);
+  for (const [key, name] of [['overdue', 'Overdue'], ['due', 'Due soon'], ['ok', 'Up to date']]) {
+    await filterTo(page, key);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(350);
+    const m = await mark();
+    check(`filtered to ${name}, the sort button says so`, [m.on, m.label], [key, `Sort and filter, showing ${name}`]);
+    check('in the colour of that filter', m.color, m.tones[key]);
+    if (key === 'overdue') await shot(page, 'filtered.png');
+  }
+  const lit = await mark();
+  await filterTo(page, 'all');
+  const off = await mark();
+  check('and it is plain again when it is off', [off.on, off.label, off.color === lit.color], ['', 'Sort and filter', false]);
+  check('with the same arrows and nothing moved', [off.icon, off.width], [lit.icon, lit.width]);
+  await page.click(el('#listbtn'));
+  check('neither the list button nor its menu carries a count',
+    await page.$$eval(el('#listbtn, #listmenu'), (n) => n.map((x) => /\d/.test(x.textContent))), [false, false]);
+  await page.keyboard.press('Escape');
   await filterTo(page, 'new');
   ok('a filter that leaves nothing offers the way back',
     Boolean(await page.$(el('.emptyact [data-act="filter"][data-value="all"]'))));
@@ -4393,19 +4416,6 @@ async function main() {
   }), '3px');
   check('and Settings on the other one', headAligned.lastToContent, 0);
 
-  // A count sitting on top of its own label is the kind of thing only a
-  // measurement catches.
-  const badgeClear = await page.evaluate(() => {
-    const root = document.querySelector('elmer-panel').shadowRoot;
-    const tab = root.querySelector('#listbtn');
-    const badge = tab.querySelector('.badge');
-    const label = tab.querySelector('.toollabel');
-    if (!badge || !label) return true;
-    const a = badge.getBoundingClientRect();
-    const b = label.getBoundingClientRect();
-    return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
-  });
-  ok('the overdue badge does not overlap its label', badgeClear);
   await shot(page, 'desktop-routines-dark.png');
 
   await goTo(page, 'equipment');

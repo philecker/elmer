@@ -329,25 +329,6 @@ export const CSS = `
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong));
 }
 
-/* A count of overdue routines, on the list button and in its menu. */
-.badge {
-  flex: none;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--rust);
-  color: #fff;
-  font-family: var(--mono);
-  font-size: calc(9.5px * var(--ui-scale));
-  font-weight: 700;
-  line-height: 17px;
-  text-align: center;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 /* ============================================================
    Content
    ============================================================ */
@@ -524,17 +505,26 @@ export const CSS = `
   }
 }
 .tool:active { transform: scale(0.97); }
-.sortbtn { position: relative; gap: 3px; padding: 0 8px 0 10px; }
-/* A filter is on: the list is shorter than it would be, and this says why. */
-.sortbtn .on {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
+.sortbtn { gap: 3px; padding: 0 8px 0 10px; }
+/* A filter is on: the list is shorter than it would be, and this says why. In
+   the filter's own colour, as its chip and its rows are; No schedule has none,
+   so it is ink. Open, the button is green like any other open menu. */
+.sortbtn[data-filter] { --tone: var(--ink); }
+.sortbtn[data-filter="overdue"] { --tone: var(--rust); }
+.sortbtn[data-filter="due"] { --tone: var(--brass); }
+.sortbtn[data-filter="ok"] { --tone: var(--accent); }
+.sortbtn[data-filter]:not([aria-expanded="true"]) {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, var(--surface));
+  border-color: color-mix(in srgb, var(--tone) 50%, var(--line-strong));
+}
+.sortbtn[data-filter]:not([aria-expanded="true"]) > .ic:last-child { color: var(--tone); }
+@media (hover: hover) {
+  .sortbtn[data-filter]:hover:not([aria-expanded="true"]) {
+    color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 22%, var(--surface));
+    border-color: var(--tone);
+  }
 }
 
 .popmenu {
